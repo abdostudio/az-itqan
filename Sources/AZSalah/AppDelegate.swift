@@ -26,11 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var relockAt: Date
         var relockDone = false
         var finalDone = false
+        var lastNudge = Date()
     }
     private var owed: Owed? { didSet { updateOwedUI() } }
     private var owedTimer: Timer?
     let ramadanWindow = RamadanWindowController()
     let storyWindow = StoryShareWindowController()
+    let journalWindow = JournalWindowController()
+    let modeWindow = ModeWindowController()
     let adhkarWindow = AdhkarWindowController()
     private var ramadanTimer: Timer?
     private var breathWork: DispatchWorkItem?
@@ -68,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         closeOtherCopies()
         watchWindowsForDock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            _ = self
+            MoveToApplications.offerIfNeeded()
+        }
         wire()
         notch.start()
         idleObserver = settings.$idleLevel.dropFirst().sink { [weak self] _ in
@@ -111,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func wire() {
         engine.onAdhan = { [weak self] p, t in self?.adhan(p, t) }
         engine.onPreAlert = { [weak self] p, t in
+            // Every other reminder encourages praying in jama'ah (not for Fajr, which has its own screen).
+            self?.notch.jamaahHint = p != .fajr && Bool.random()
             self?.notch.show(.pre(p, t), for: 14)
             NSSound(named: "Tink")?.play()
         }
@@ -147,6 +156,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         notch.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         notch.onConfirmOwed = { [weak self] in self?.confirmOwed() }
+        notch.onLockOwed = { [weak self] in self?.lockOwedNow() }
+        notch.onOpenJournal = { [weak self] in self?.journalWindow.show() }
+        engine.onSleep = { [weak self] fajr, hours in
+            guard let self, !self.lock.isShowing else { return }
+            let t = AR.time(fajr, tz: self.engine.tz, ampm: true)
+            let text = hours >= 6 ? trf("الفجر الساعة %@… لو نمت دلوقتي هتاخد %@ ساعات نوم إن شاء الله", t, AR.num(hours))
+                                  : trf("الفجر الساعة %@… نام دلوقتي عشان تلحقه إن شاء الله", t)
+            self.notch.show(.sleep(text), for: 14)
+        }
         notch.onOpenRamadan = { [weak self] in self?.ramadanWindow.show() }
         storyWindow.engine = engine
         notch.onShare = { [weak self] item in self?.storyWindow.show(item) }
@@ -249,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.dismissAlert()
         let used = snoozesUsed[p] ?? 0
         lock.show(prayer: p, adhanTime: t, duration: duration, settings: settings,
-                  snoozesLeft: max(0, settings.maxSnoozes - used), friday: engine.isFriday && p == .dhuhr,
+                  snoozesLeft: max(0, settings.effMaxSnoozes - used), friday: engine.isFriday && p == .dhuhr,
                   note: note, allowEmergency: allowEmergency)
     }
 
@@ -273,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func startOwed(_ p: Prayer, _ t: Date) {
         owed = Owed(prayer: p, adhan: t, ends: prayerEnds(p, adhan: t),
-                    relockAt: Date().addingTimeInterval(TimeInterval(settings.followUpMinutes * 60)))
+                    relockAt: Date().addingTimeInterval(TimeInterval(settings.effFollowUpMinutes * 60)))
         owedTimer?.invalidate()
         let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.checkOwed() }
         RunLoop.main.add(timer, forMode: .common)
@@ -292,6 +310,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             o.finalDone = true; o.relockDone = true; owed = o
             SoundPlayer.play(settings, prayer: o.prayer)
             showLock(o.prayer, o.adhan, duration: duration, note: trf("وقت %@ قرّب يخلص", name), allowEmergency: false)
+        } else if now.timeIntervalSince(o.lastNudge) >= 10 * 60, notch.alertIsEmpty {
+            // Every 10 minutes: the "not prayed yet" card again, with the lock-now button.
+            o.lastNudge = now; owed = o
+            notch.show(.owed(o.prayer, o.ends), for: 12)
         } else if !o.relockDone && now >= o.relockAt {
             o.relockDone = true; owed = o
             SoundPlayer.play(settings, prayer: o.prayer)
@@ -380,12 +402,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.show(alert, for: 25)
     }
 
+    /// "يلا… اقفل دلوقتي": the person chose to pray now — bring the prayer screen back.
+    private func lockOwedNow() {
+        guard var o = owed, !lock.isShowing else { return }
+        o.relockDone = true; owed = o
+        let duration = min(TimeInterval(settings.lockMinutes * 60), max(90, o.ends.timeIntervalSinceNow))
+        showLock(o.prayer, o.adhan, duration: duration, note: tr("يلا بينا… ربنا مستنيك"), allowEmergency: false)
+    }
+
     /// "صلّيت" from the notch: straight to the testimony.
     private func confirmOwed() {
         guard let o = owed, !lock.isShowing else { return }
         showLock(o.prayer, o.adhan, duration: 120, note: tr("الحمد لله"), allowEmergency: false)
         lock.model.doneAfter = 0
-        lock.model.stage = .proof
+        lock.model.openProof()
     }
 
     private func lockEnded(_ reason: LockEnd) {
@@ -395,7 +425,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A test run from "جرّب شاشة الصلاة" must never schedule a real lock
         // (snoozing or "emergency" in a test used to bring the next prayer's screen back minutes later).
         if lock.model.isTest {
-            notch.show(.info(tr("خلصت التجربة"), tr("شاشة الصلاة هتظهر بجد في وقت الأذان بإذن الله")), for: 5)
+            if reason == .prayed {
+                // Show the after-prayer adhkar in the test too, so it can be seen.
+                DhikrDrop.shared.onFinish = { [weak self] in
+                    self?.notch.show(.info(tr("خلصت التجربة"), tr("شاشة الصلاة هتظهر بجد في وقت الأذان بإذن الله")), for: 5)
+                }
+                DhikrDrop.shared.play(PostPrayer.lines(for: p))
+            } else {
+                notch.show(.info(tr("خلصت التجربة"), tr("شاشة الصلاة هتظهر بجد في وقت الأذان بإذن الله")), for: 5)
+            }
             return
         }
         switch reason {
@@ -410,14 +448,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .prayed:
             if owed?.prayer == p { owed = nil }
             engine.objectWillChange.send()      // refill the fuel line right away
-            if StoryFeature.onMac && settings.shareHint {
-                notch.show(.share(tr("تقبّل الله منك"), tr("شارك ذِكر النهارده؟ الدال على الخير كفاعله")), for: 8)
-            } else {
-                notch.show(.info(tr("تقبّل الله منك"), tr("اللهم اجعلنا من المقيمين الصلاة")), for: 6)
+            // The adhkar after the prayer drop out of the notch first; the "accepted" card follows.
+            DhikrDrop.shared.onFinish = { [weak self] in
+                guard let self else { return }
+                // After Fajr and Isha: a gentle prompt for the journal (once a day, if not written yet).
+                if (p == .fajr || p == .isha) && !JournalStore.shared.wroteToday {
+                    self.notch.show(.journal(JournalStore.prompt(after: p)), for: 14)
+                } else if StoryFeature.onMac && self.settings.shareHint {
+                    self.notch.show(.share(tr("تقبّل الله منك"), tr("شارك ذِكر النهارده؟ الدال على الخير كفاعله")), for: 8)
+                } else {
+                    self.notch.show(.info(tr("تقبّل الله منك"), tr("اللهم اجعلنا من المقيمين الصلاة")), for: 6)
+                }
             }
+            DhikrDrop.shared.play(PostPrayer.lines(for: p))
         case .emergency:
             startOwed(p, t)
-            notch.show(.info(tr("ربنا ييسّر"), trf("هنفكّرك بصلاة %@ تاني بعد %@ دقيقة", p.arabic(friday: engine.isFriday), AR.num(settings.followUpMinutes))), for: 8)
+            if let o = owed { notch.show(.owed(p, o.ends), for: 12) }
         case .timeUp:
             break
         }
@@ -512,6 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: tr("أذكار الصباح"), action: #selector(openMorning), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr("أذكار المساء"), action: #selector(openEvening), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr("خطتي لرمضان…"), action: #selector(openRamadan), keyEquivalent: "").target = self
+        menu.addItem(withTitle: tr("يومياتي…"), action: #selector(openJournal), keyEquivalent: "").target = self
         if StoryFeature.onMac {
             menu.addItem(withTitle: tr("شارك ستوري…"), action: #selector(openStory), keyEquivalent: "").target = self
         }
@@ -562,6 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { settingsWindow.show() }
     @objc private func openRamadan() { ramadanWindow.show() }
     @objc private func openStory() { storyWindow.show() }
+    @objc private func openJournal() { journalWindow.show() }
     @objc private func downloadUpdate() { UpdateChecker.shared.download() }
     @objc private func openMorning() { adhkarWindow.show(.morning) }
     @objc private func openEvening() { adhkarWindow.show(.evening) }

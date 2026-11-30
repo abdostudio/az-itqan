@@ -250,8 +250,8 @@ struct AdhkarView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if let note = d.note { Text(note).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.gold) }
                         Text(d.text)
-                            .font(AZFont.naskh(21))
-                            .lineSpacing(6)
+                            .font(AZFont.ui(20, .medium))
+                            .lineSpacing(8)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundColor(done ? AZ.muted : .white)

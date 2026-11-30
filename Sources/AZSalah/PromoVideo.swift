@@ -777,21 +777,21 @@ enum PromoVideo {
     /// Sets the shared models to what the frame at time `t` should show.
     static func stage(_ t: Double, _ c: PromoContext) {
         let n = c.notch
-        n.alert = nil; n.reader = nil; n.expanded = false; n.ambient = nil; n.tab = 0
+        n.alert = nil; n.reader = nil; n.expanded = false; n.tall = false; n.ambient = nil; n.tab = 0
         n.floating = false; n.scale = 1; n.notchWidth = 185; n.notchHeight = 34; n.hasNotch = true
         switch t {
         case 10..<12.2: break
         case 12.2..<14.6: n.ambient = .init(msg: Adhkar.dhikr[0], palestine: false)
         case 14.6..<16.0: n.ambient = .init(msg: Palestine.duas[0], palestine: true)
-        case 16.0..<18.2: n.expanded = true
+        case 16.0..<18.2: n.expanded = true; n.tall = true
         case 18.2..<20.6: n.alert = .pre(.asr, Date().addingTimeInterval(9 * 60))
         case 32..<34.6:
-            n.expanded = true; n.reader = .morning
+            n.expanded = true; n.tall = true; n.reader = .morning
             AdhkarSession.shared.start(.morning); AdhkarSession.shared.index = 6
             AdhkarSession.shared.counts = [0: 1, 1: 3, 2: 3, 3: 3, 4: 1, 5: 1]
-        case 34.6..<37.1: n.expanded = true; n.tab = 1
-        case 37.1..<39.6: n.expanded = true; n.tab = 2
-        case 39.6..<42.2: n.expanded = true; n.tab = 0
+        case 34.6..<37.1: n.expanded = true; n.tall = true; n.tab = 1
+        case 37.1..<39.6: n.expanded = true; n.tall = true; n.tab = 2
+        case 39.6..<42.2: n.expanded = true; n.tall = true; n.tab = 0
         case 42..<46.5:
             n.floating = true; n.notchWidth = 22; n.notchHeight = 30; n.hasNotch = false
             n.ambient = .init(msg: Adhkar.dhikr[1], palestine: false)

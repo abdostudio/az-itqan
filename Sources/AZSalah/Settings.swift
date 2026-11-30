@@ -51,6 +51,19 @@ final class AppSettings: ObservableObject {
     /// Idle notch: "slim" = exactly the camera housing (covers nothing), "wings" = prayer + countdown beside it.
     @Published var buddyEnabled: Bool { didSet { d.set(buddyEnabled, forKey: "buddyEnabled") } }
     @Published var shareHint: Bool { didSet { d.set(shareHint, forKey: "shareHint") } }
+    /// لايت (current behaviour) or مُلتزم: no snooze, "I prayed" later, quicker re-lock, harder emergency.
+    @Published var strictMode: Bool { didSet { d.set(strictMode, forKey: "strictMode") } }
+    @Published var modeChosen: Bool { didSet { d.set(modeChosen, forKey: "modeChosen") } }
+    @Published var dialect: String { didSet { d.set(dialect, forKey: "dialect") } }
+    /// Gentle "time to sleep so you catch Fajr" reminder, and how many hours of sleep to aim for.
+    @Published var sleepReminder: Bool { didSet { d.set(sleepReminder, forKey: "sleepReminder") } }
+    @Published var sleepHours: Int { didSet { d.set(sleepHours, forKey: "sleepHours") } }
+
+    // The لايت / مُلتزم choice was dropped (2026-11-30): the prayer screen keeps its normal rules.
+    var effMaxSnoozes: Int { maxSnoozes }
+    var effDoneAfterMinutes: Int { doneAfterMinutes }
+    var effFollowUpMinutes: Int { followUpMinutes }
+    var emergencyHoldSeconds: Double { 2 }
     @Published var buddyName: String { didSet { d.set(buddyName, forKey: "buddyName") } }
     @Published var buddyPhone: String { didSet { d.set(buddyPhone, forKey: "buddyPhone") } }
     @Published var rahimReminders: Bool { didSet { d.set(rahimReminders, forKey: "rahimReminders") } }
@@ -77,7 +90,7 @@ final class AppSettings: ObservableObject {
             "lockMinutes": 10, "doneAfterMinutes": 3, "snoozeMinutes": 5, "maxSnoozes": 1, "snoozeWindowMinutes": 10, "followUpMinutes": 20,
             "deferInMeetings": true, "preAlertMinutes": 10, "reminderMinutes": 10,
             "palestineReminders": true, "adhkarReminders": true, "sadaqaReminder": "daily", "duhaReminder": true, "qiyamReminder": true, "islandFloating": false, "islandScale": 1.0, "wirdEnabled": true, "wirdPages": 4, "wirdAfter": "fajr", "fastingReminders": true, "soundEnabled": true,
-            "soundName": "adhan-mix", "announcePrayer": true, "adhanVolume": 0.8, "customSoundPath": "", "peekSeconds": 7, "alwaysShowDhikr": false, "idleStyle": "slim", "idleWidth": 0.4, "idleLevel": 0, "rahimReminders": true, "buddyEnabled": true, "shareHint": true, "buddyName": "", "buddyPhone": "", "rahimWeekly": true, "rahimSeasons": true, "displayMode": "all",
+            "soundName": "adhan-mix", "announcePrayer": true, "adhanVolume": 0.8, "customSoundPath": "", "peekSeconds": 7, "alwaysShowDhikr": false, "idleStyle": "slim", "idleWidth": 0.4, "idleLevel": 0, "rahimReminders": true, "buddyEnabled": true, "shareHint": true, "sleepReminder": true, "sleepHours": 7, "buddyName": "", "buddyPhone": "", "rahimWeekly": true, "rahimSeasons": true, "displayMode": "all",
         ])
         cityID = d.string(forKey: "cityID") ?? "cairo"
         gpsLocation = Self.load("gpsLocation")
@@ -115,6 +128,11 @@ final class AppSettings: ObservableObject {
         rahimReminders = d.bool(forKey: "rahimReminders")
         buddyEnabled = d.bool(forKey: "buddyEnabled")
         shareHint = d.bool(forKey: "shareHint")
+        strictMode = d.bool(forKey: "strictMode")
+        modeChosen = d.bool(forKey: "modeChosen")
+        dialect = d.string(forKey: "dialect") ?? "eg"
+        sleepReminder = d.bool(forKey: "sleepReminder")
+        sleepHours = min(9, max(6, d.integer(forKey: "sleepHours")))
         buddyName = d.string(forKey: "buddyName") ?? ""
         buddyPhone = d.string(forKey: "buddyPhone") ?? ""
         rahimWeekly = d.bool(forKey: "rahimWeekly")

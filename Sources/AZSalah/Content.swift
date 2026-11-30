@@ -481,3 +481,51 @@ extension Fasting {
         return parts.isEmpty ? nil : parts.joined(separator: " + ")
     }
 }
+
+// MARK: - Adhkar after the obligatory prayer (shown as drops from the notch)
+// Reviewed list (itqan-adhkar, 2026-11-30): core = Muslim 591, Muslim 591, Bukhari 844 / Muslim 593.
+// Extras rotate one per prayer. Avoid: «اللهم أجرني من النار» ×7 (weak), «وإليك يعود السلام…» (no basis).
+
+enum PostPrayer {
+    typealias L = DhikrDrop.Line
+
+    static let core: [L] = [
+        L([tr("أَسْتَغْفِرُ اللهَ")], times: 3),
+        L([tr("اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ"), tr("تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ")]),
+        L([tr("لَا إِلَٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ"), tr("لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ"), tr("وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ"),
+           tr("اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ"), tr("وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ")]),
+    ]
+
+    /// One of these follows the core, rotating (Muslim 597/594, Nasa'i Kubra 9928, Abu Dawud 1523/1522).
+    static let extras: [L] = [
+        L([tr("سُبْحَانَ اللهِ"), tr("الْحَمْدُ لِلَّهِ"), tr("اللهُ أَكْبَرُ")], counts: [33, 33, 34]),   // Muslim 596
+        L([tr("اقرأ آية الكرسي")]),
+        L([tr("اقرأ الإخلاص والفلق والناس")]),
+        L([tr("اللَّهُمَّ أَعِنِّي عَلَىٰ ذِكْرِكَ"), tr("وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ")]),
+        L([tr("لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ"), tr("لَا إِلَٰهَ إِلَّا اللهُ، وَلَا نَعْبُدُ إِلَّا إِيَّاهُ"),
+           tr("لَهُ النِّعْمَةُ وَلَهُ الْفَضْلُ وَلَهُ الثَّنَاءُ الْحَسَنُ")]),
+    ]
+
+    /// After Fajr and Maghrib: the ×10 tahlil (Tirmidhi 3474); after Fajr also the du'a for beneficial knowledge (Ibn Majah 925).
+    static let tahlil10 = L([tr("لَا إِلَٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، يُحْيِي وَيُمِيتُ، وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ")], counts: [10])
+    static let fajrDua = L([tr("اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا"), tr("وَرِزْقًا طَيِّبًا"), tr("وَعَمَلًا مُتَقَبَّلًا")])
+
+    private static var extraIndex: Int {
+        get { UserDefaults.standard.integer(forKey: "postPrayer.extra") }
+        set { UserDefaults.standard.set(newValue, forKey: "postPrayer.extra") }
+    }
+
+    static func lines(for p: Prayer) -> [L] {
+        switch p {
+        case .fajr:
+            let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+            return core + [day % 2 == 0 ? tahlil10 : fajrDua]
+        case .maghrib:
+            return core + [tahlil10]
+        default:
+            let i = extraIndex
+            extraIndex = i + 1
+            return core + [extras[i % extras.count]]
+        }
+    }
+}

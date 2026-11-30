@@ -80,7 +80,7 @@ import AppKit
         save("1d-notch-owed", notchScene(), CGSize(width: 640, height: 110))
         notch.ambient = nil
         notch.owedPrayer = .asr
-        notch.expanded = true
+        notch.expanded = true; notch.tall = true
         save("2b-notch-expanded-owed", notchScene(), canvas)
         notch.expanded = false
         notch.owedPrayer = nil
@@ -89,7 +89,7 @@ import AppKit
         save("1c-external-screen", notchScene(), CGSize(width: 640, height: 110))
         notch.hasNotch = true
         notch.ambient = nil
-        notch.expanded = true
+        notch.expanded = true; notch.tall = true
         save("2-notch-expanded", notchScene(), CGSize(width: 640, height: 470))
         AdhkarSession.shared.start(.morning)
         AdhkarSession.shared.counts = [0: 1, 1: 3]
@@ -98,7 +98,14 @@ import AppKit
         save("2c-notch-adhkar-reader", notchScene(), CGSize(width: 640, height: 400))
         AdhkarSession.shared.index = 0
         save("2d-notch-adhkar-kursi", notchScene(), CGSize(width: 640, height: 400))
+        AdhkarSession.shared.counts = Dictionary(uniqueKeysWithValues: AdhkarSession.shared.items.map { ($0.id, $0.count) })
+        AdhkarSession.shared.index = AdhkarSession.shared.items.count - 1
+        save("2e-notch-adhkar-done", notchScene(), CGSize(width: 640, height: 400))
+        AdhkarSession.shared.counts = [:]; AdhkarSession.shared.index = 0
         notch.reader = nil
+        notch.expanded = false; notch.alert = .owed(.dhuhr, Date().addingTimeInterval(3 * 3600))
+        save("1e-notch-owed-alert", notchScene(), CGSize(width: 640, height: 160))
+        notch.alert = nil
         // sample data for the report / giving previews (CLI defaults only)
         let tzS = settings.location.timeZone
         for back in 0..<30 {
@@ -122,13 +129,13 @@ import AppKit
         notch.scale = 1.35
         save("1h-floating-scaled", notchScene(), CGSize(width: 640, height: 150))
         notch.ambient = nil
-        notch.expanded = true
+        notch.expanded = true; notch.tall = true
         save("1i-floating-scaled-expanded", notchScene(), CGSize(width: 900, height: 560))
         notch.expanded = false
         notch.scale = 1
         notch.ambient = nil
         notch.floating = false; notch.notchWidth = 185; notch.notchHeight = 32; notch.hasNotch = true
-        notch.expanded = true
+        notch.expanded = true; notch.tall = true
         notch.expanded = false
         notch.alert = .pre(.asr, Date().addingTimeInterval(600))
         save("3-notch-pre-alert", notchScene(), CGSize(width: 640, height: 160))
@@ -144,6 +151,13 @@ import AppKit
         lock.palestine = Palestine.items[1]; lock.snoozesLeft = 2; lock.appear = true
         lock.tz = settings.location.timeZone
         save("6-lock-screen", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        do {
+            let keep = (lock.prayer, lock.headline, lock.message)
+            lock.prayer = .fajr; lock.headline = tr("الصلاة خيرٌ من النوم")
+            lock.message = Msg(tr("من صلّى الصبح فهو في ذمّة الله"), tr("رواه مسلم"))
+            save("6f-lock-fajr", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+            (lock.prayer, lock.headline, lock.message) = keep
+        }
         lock.showBuddy = true
         save("6e-lock-buddy", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
         lock.showBuddy = false
@@ -203,6 +217,36 @@ import AppKit
         notch.alert = .adhkar(.evening, MorningEvening.motivation[.evening]![0])
         save("9c-notch-adhkar-evening", notchScene(), CGSize(width: 640, height: 160))
         notch.alert = nil
+        do {
+            let dd = DhikrDrop.shared
+            dd.play(PostPrayer.lines(for: .fajr)); dd.stop()
+            let starts = dd.pills.indices.map { i in dd.pills.prefix(i).reduce(0.0) { $0 + DhikrDrop.down + $1.hold + DhikrDrop.up + DhikrDrop.gap } }
+            for (n, i) in [0, 3, 4, dd.pills.count - 1].enumerated() where i < dd.pills.count {
+                let t = starts[i] + DhikrDrop.down + 0.3
+                if let st = dd.state(at: t) {
+                    save("12-drop-\(n)", ZStack(alignment: .top) {
+                        LinearGradient(colors: [Color(hex: 0x0A1D55), Color(hex: 0x1B3FA8)], startPoint: .top, endPoint: .bottom)
+                        UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11).fill(Color.black).frame(width: 185, height: 32)
+                        DhikrDropFrame(pill: st.pill, drop: st.drop, textAlpha: st.textAlpha, notchWidth: 185, notchHeight: 32,
+                                       live: st.pill.counted ? dd : nil)
+                    }, CGSize(width: 640, height: 170))
+                }
+            }
+        }
+        save("13-journal", JournalView(store: JournalStore(sample: true), scrollable: false), CGSize(width: 520, height: 900))
+        notch.expanded = true; notch.tall = true; notch.section = 1
+        save("14-notch-work", notchScene(), CGSize(width: 640, height: 470))
+        notch.section = 0
+        save("14b-notch-worship", notchScene(), CGSize(width: 640, height: 470))
+        notch.expanded = false; notch.tall = false
+        notch.expanded = true; notch.tall = true; notch.section = 0
+        notch.tab = 3; save("15-notch-rahim", notchScene(), CGSize(width: 640, height: 470))
+        notch.tab = 2; save("15b-notch-giving", notchScene(), CGSize(width: 640, height: 470))
+        notch.tab = 4; save("15c-notch-himma", notchScene(), CGSize(width: 640, height: 470))
+        notch.tab = 1; save("15d-notch-report", notchScene(), CGSize(width: 640, height: 470))
+        notch.tab = 0; notch.expanded = false; notch.tall = false
+        save("16-welcome", ModeWelcome(settings: settings) {}, CGSize(width: 560, height: 430))
         save("7-settings", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: false), CGSize(width: 640, height: 1500))
+        save("7b-settings-tabs", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 640, height: 900))
     }
 }

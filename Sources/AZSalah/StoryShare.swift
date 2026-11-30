@@ -11,7 +11,10 @@ enum StoryPool {
 
     private static func isHadith(_ m: Msg) -> Bool {
         guard let s = m.source else { return false }
-        return s.contains("رواه") || s.contains("متفق")
+        if s.contains("رواه") || s.contains("متفق") { return true }
+        // English sources ("Sahih Muslim", "Agreed upon (Bukhari & Muslim)", "Jami' at-Tirmidhi", …).
+        return ["Sahih", "Sunan", "Jami'", "Musnad", "Agreed upon", "Bukhari", "Muslim", "Tirmidhi", "Nasa'i", "Abu Dawud", "Ibn Majah"]
+            .contains { s.contains($0) }
     }
     /// A Quran reference looks like "البقرة ٤٥" / "Al-Baqarah 45": ends with a number.
     private static func isAyah(_ m: Msg) -> Bool {
@@ -88,6 +91,7 @@ enum StoryPool {
     /// The dhikr / du'a that just showed in the notch, as a card.
     static func fromNotch(_ m: Msg, palestine: Bool) -> StoryItem {
         let isDua = palestine || m.text.hasPrefix("اللهم") || m.text.hasPrefix("ربّ") || m.text.hasPrefix("ربنا") || m.text.hasPrefix("ربِّ")
+            || m.text.hasPrefix("O Allah") || m.text.hasPrefix("My Lord") || m.text.hasPrefix("Our Lord")
         return tidy(StoryItem(kind: isDua ? .dua : .dhikr, text: m.text, source: m.source ?? ""))
     }
 }

@@ -1,12 +1,16 @@
 import SwiftUI
 import AppKit
+import Combine
 
 enum AZFont {
+    // The calligraphic Arabic faces have no Latin spacing — in English mode they fall back to the UI font.
     static func thuluth(_ size: CGFloat) -> Font {
-        NSFont(name: "Diwan Thuluth", size: size) != nil ? .custom("Diwan Thuluth", size: size) : .system(size: size, weight: .bold)
+        if Lang.en { return .system(size: size * 0.8, weight: .bold, design: .rounded) }
+        return NSFont(name: "Diwan Thuluth", size: size) != nil ? .custom("Diwan Thuluth", size: size) : .system(size: size, weight: .bold)
     }
     static func naskh(_ size: CGFloat) -> Font {
-        NSFont(name: "Mishafi", size: size) != nil ? .custom("Mishafi", size: size) : .system(size: size)
+        if Lang.en { return .system(size: size * 0.82, weight: .semibold, design: .rounded) }
+        return NSFont(name: "Mishafi", size: size) != nil ? .custom("Mishafi", size: size) : .system(size: size)
     }
     /// Quran text: Amiri Quran (bundled, OFL) draws the Uthmani marks correctly.
     static func quran(_ size: CGFloat) -> Font {
@@ -51,9 +55,40 @@ final class NotchModel: ObservableObject {
         case naflCheck(Nafl)
         case zakat(String, String)
         case share(String, String)
+        case owed(Prayer, Date)
+        case journal(String)
+        case sleep(String)
     }
 
     @Published var expanded = false
+    /// Two-stage open like a liquid: first the island widens along the top, then it drops down.
+    @Published var tall = false
+    @Published var section = 0          // 0 = إتقان العبادة, 1 = إتقان العمل
+    /// Direction of the last tab change, so the new page slides in from the right side.
+    var tabForward = true
+    func selectTab(_ i: Int) {
+        guard i != tab else { return }
+        tabForward = i > tab
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { tab = i }
+    }
+
+    func open() {
+        guard !expanded else { return }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.8)) { expanded = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+            guard let self, self.expanded else { return }
+            withAnimation(.spring(response: 0.46, dampingFraction: 0.76)) { self.tall = true }
+        }
+    }
+
+    func close() {
+        guard expanded else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { tall = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, !self.tall else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { self.expanded = false }
+        }
+    }
     @Published var alert: Alert?
     @Published var tasbih = 0
     @Published var palestineMsg = MessagePicker.palestineRotator.pick(Palestine.items)
@@ -69,7 +104,9 @@ final class NotchModel: ObservableObject {
     /// True while the cursor is right under the strip: it steps aside so whatever is below stays usable.
     @Published var dodging = false
     /// The strip as it should be drawn right now.
-    var shownAmbient: Ambient? { dodging && !floating ? nil : ambient }
+    /// True while the after-prayer adhkar drop out of the notch: the dhikr strip steps aside so it doesn't cover them.
+    @Published var dropActive = false
+    var shownAmbient: Ambient? { (dodging && !floating) || dropActive ? nil : ambient }
     /// A prayer skipped with "emergency" and not yet confirmed.
     @Published var owedPrayer: Prayer?
     /// When set, the expanded notch becomes a one-dhikr-at-a-time reader.
@@ -98,6 +135,10 @@ final class NotchModel: ObservableObject {
     var onLockNow: ((Prayer) -> Void)?
     var onOpenSettings: (() -> Void)?
     var onShare: ((StoryItem?) -> Void)?
+    var onLockOwed: (() -> Void)?
+    var onOpenJournal: (() -> Void)?
+    /// Pre-adhan card shows the jama'ah encouragement (steps walking to the mihrab) this time.
+    @Published var jamaahHint = false
 
     private var alertToken = 0
 
@@ -117,7 +158,7 @@ final class NotchModel: ObservableObject {
     func openReader(_ k: MorningEvening.Kind) {
         AdhkarSession.shared.start(k)
         alert = nil
-        withAnimation(NotchAnim.open) { reader = k; expanded = true }
+        withAnimation(NotchAnim.open) { reader = k; expanded = true; tall = true }
     }
 
     func dismissAlert() {
@@ -144,7 +185,11 @@ final class NotchModel: ObservableObject {
     var fuelBar: CGFloat { onCamera ? 6 : 0 }
     var compactSize: CGSize { CGSize(width: notchWidth + 2 * Self.levelWing[effectiveLevel], height: notchHeight + fuelBar) }
     var isSadaqa: Bool { if case .sadaqa = alert { return true }; return false }
-    var fastingText: String? { if case .fasting(let t, _) = alert { return t.joined(separator: " · ") + tr(" — نوِيت؟") }; return nil }
+    var fastingText: String? {
+        if case .fasting(let t, _) = alert { return t.joined(separator: " · ") + tr(" — نوِيت؟") }
+        if case .sleep(let t) = alert { return t }
+        return nil
+    }
     /// Fasting reminder: a slim one-line strip like the dhikr, fitted to its text.
     var fastingSize: CGSize {
         let w = ((fastingText ?? "") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)]).width
@@ -162,7 +207,7 @@ final class NotchModel: ObservableObject {
     }
     var expandedSize: CGSize { CGSize(width: max(notchWidth + 2 * 140, 520), height: notchHeight + (StoryFeature.onMac ? 414 : 318)) }
     var currentSize: CGSize {
-        if expanded { return expandedSize }
+        if expanded { return tall ? expandedSize : CGSize(width: expandedSize.width, height: notchHeight + 6) }
         if alert != nil { return isPeek ? peekSize : fastingText != nil ? fastingSize : (isSadaqa || isRahim ? sadaqaSize : alertSize) }
         return shownAmbient != nil ? ambientSize : compactSize
     }
@@ -233,9 +278,12 @@ final class NotchPanel {
         return CGSize(width: Self.baseCanvas.width * s, height: Self.baseCanvas.height * s)
     }
 
+    private var dropSub: AnyCancellable?
+
     init(screen: NSScreen, engine: PrayerEngine) {
         self.screen = screen
         screenID = screen.displayID
+
         let p = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.becomesKeyOnlyIfNeeded = true
         p.isFloatingPanel = true
@@ -266,7 +314,7 @@ final class NotchPanel {
         host.onClick = { [weak self] in
             guard let self else { return }
             self.model.alert = nil
-            withAnimation(NotchAnim.open) { self.model.expanded = true }
+            self.model.open()
             self.syncMouse()
         }
         host.onDragEnd = { [weak self] in self?.savePosition() }
@@ -298,6 +346,13 @@ final class NotchPanel {
     }
 
     func place(on s: NSScreen) {
+        if dropSub == nil {
+            dropSub = DhikrDrop.shared.$start.receive(on: DispatchQueue.main).sink { [weak self] st in
+                guard let self else { return }
+                withAnimation(.easeOut(duration: 0.2)) { self.model.dropActive = st != nil }
+                self.syncMouse()
+            }
+        }
         screen = s
         model.floating = AppSettings.shared.islandFloating
         model.scale = model.floating ? CGFloat(AppSettings.shared.islandScale) : 1
@@ -358,7 +413,7 @@ final class NotchPanel {
             } else if collapseWork == nil {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }
-                    withAnimation(NotchAnim.close) { self.model.expanded = false }
+                    self.model.close()
                     self.collapseWork = nil
                     self.syncMouse()
                 }
@@ -379,7 +434,7 @@ final class NotchPanel {
                         self.openWork = nil
                         guard self.rect(self.model.currentSize, slack: 1).contains(NSEvent.mouseLocation) else { return }
                         self.model.alert = nil
-                        withAnimation(NotchAnim.open) { self.model.expanded = true }
+                        self.model.open()
                         self.syncMouse()
                     }
                     openWork = w
@@ -427,6 +482,7 @@ final class NotchPanel {
         let visible = model.expanded || model.alert != nil || model.shownAmbient != nil || model.floating
         let slack: CGFloat = model.expanded ? 10 : 2
         let overIsland = rect(model.currentSize, slack: slack).contains(NSEvent.mouseLocation)
+        // While the after-prayer adhkar are dropping, the area under the notch takes hover (pause) and taps (count).
         let interactive = visible && overIsland
         if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
     }
@@ -465,6 +521,9 @@ final class NotchController {
     var onLockNow: ((Prayer) -> Void)? { didSet { panels.forEach { $0.model.onLockNow = onLockNow } } }
     var onOpenSettings: (() -> Void)? { didSet { panels.forEach { $0.model.onOpenSettings = onOpenSettings } } }
     var onShare: ((StoryItem?) -> Void)? { didSet { panels.forEach { $0.model.onShare = onShare } } }
+    var onLockOwed: (() -> Void)? { didSet { panels.forEach { $0.model.onLockOwed = onLockOwed } } }
+    var onOpenJournal: (() -> Void)? { didSet { panels.forEach { $0.model.onOpenJournal = onOpenJournal } } }
+    var jamaahHint = false { didSet { panels.forEach { $0.model.jamaahHint = jamaahHint } } }
     var onConfirmOwed: (() -> Void)? { didSet { panels.forEach { $0.model.onConfirmOwed = onConfirmOwed } } }
     var onOpenRamadan: (() -> Void)? { didSet { panels.forEach { $0.model.onOpenRamadan = onOpenRamadan } } }
     var onNaflCommit: ((Nafl) -> Void)? { didSet { panels.forEach { $0.model.onNaflCommit = onNaflCommit } } }
@@ -509,6 +568,8 @@ final class NotchController {
                 p.model.onLockNow = onLockNow
                 p.model.onOpenSettings = onOpenSettings
                 p.model.onShare = onShare
+                p.model.onLockOwed = onLockOwed
+                p.model.onOpenJournal = onOpenJournal
                 panels.append(p)
             }
         }
@@ -537,6 +598,7 @@ final class NotchController {
     }
 
     func show(_ a: NotchModel.Alert, for seconds: TimeInterval?) { panels.forEach { $0.model.show(a, for: seconds) } }
+    var alertIsEmpty: Bool { panels.allSatisfy { $0.model.alert == nil && !$0.model.expanded } }
 
     /// Current always-on dhikr (nil hides it); applied to every screen and to screens added later.
     var ambient: NotchModel.Ambient? {
@@ -557,6 +619,8 @@ struct NotchRootView: View {
     var body: some View {
         let size = model.currentSize
         let radius: CGFloat = model.expanded ? 26 : (model.alert != nil ? 20 : 11)
+        // Concave shoulder size: bigger when open, so the panel visibly flows out of the screen edge.
+        let flare: CGFloat = model.expanded ? 18 : (model.alert != nil ? 12 : 8)
         let rich = model.expanded || model.alert != nil || model.shownAmbient != nil
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
@@ -577,12 +641,13 @@ struct NotchRootView: View {
                 }
                 content
             }
-            .frame(width: size.width, height: size.height, alignment: .top)
+            .padding(.horizontal, model.floating ? 0 : flare)
+            .frame(width: size.width + (model.floating ? 0 : 2 * flare), height: size.height, alignment: .top)
             .compositingGroup()
             .clipShape(model.floating ? AnyShape(RoundedRectangle(cornerRadius: radius + 5, style: .continuous))
-                                      : AnyShape(NotchShape(radius: radius)))
+                                      : AnyShape(NotchShape(radius: radius, topFlare: flare)))
 
-            .contentShape(model.floating ? AnyShape(RoundedRectangle(cornerRadius: radius + 5)) : AnyShape(NotchShape(radius: radius)))
+            .contentShape(model.floating ? AnyShape(RoundedRectangle(cornerRadius: radius + 5)) : AnyShape(NotchShape(radius: radius, topFlare: flare)))
             .onTapGesture { if model.alert != nil, !model.expanded { model.dismissAlert() } }
             // Everything scales together, anchored at the top centre.
             .scaleEffect(model.scale, anchor: .top)
@@ -590,6 +655,11 @@ struct NotchRootView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .top) {
+            if !model.expanded && !model.floating {
+                DhikrDropLayer(drop: .shared, notchWidth: model.notchWidth, notchHeight: model.notchHeight)
+            }
+        }
         .foregroundColor(.white)
     }
 
@@ -606,6 +676,9 @@ struct NotchRootView: View {
         } else if model.expanded {
             ExpandedNotch(model: model, engine: engine)
                 .frame(width: model.expandedSize.width, height: model.expandedSize.height, alignment: .top)
+                .opacity(model.tall ? 1 : 0)
+                .offset(y: model.tall ? 0 : -10)
+                .animation(.easeOut(duration: 0.26).delay(model.tall ? 0.1 : 0), value: model.tall)
                 .transition(fadeIn)
         } else if let a = model.alert {
             if case .peek(let msg, let pal) = a {
@@ -959,6 +1032,7 @@ struct PeekNotch: View {
 
 /// "Share today's card" row in the Today tab: a small preview of the card + a clear button.
 struct ShareTodayCard: View {
+    var compact = false
     let share: (StoryItem) -> Void
     var body: some View {
         let item = StoryPool.today()
@@ -971,14 +1045,14 @@ struct ShareTodayCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(trf("شارك %@ النهارده ستوري", item.title)).font(AZFont.ui(12, .semibold))
+                    Text(compact ? tr("شارك ستوري") : trf("شارك %@ النهارده ستوري", item.title)).font(AZFont.ui(12, .semibold))
                     Text(item.text.replacingOccurrences(of: "\n", with: " ")).font(item.isQuran ? AZFont.quran(11) : AZFont.ui(10))
                         .foregroundColor(AZ.muted).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 10.5, weight: .bold))
-                    Text(tr("شارك")).font(AZFont.ui(11, .bold))
+                    if !compact { Text(tr("شارك")).font(AZFont.ui(11, .bold)) }
                 }
                 .foregroundColor(AZ.navy)
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -991,6 +1065,53 @@ struct ShareTodayCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// إتقان العمل: coming soon (إن شاء الله).
+struct WorkSoonView: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().fill(AZ.royal.opacity(0.35)).frame(width: 64, height: 64)
+                Circle().strokeBorder(AZ.lime.opacity(0.5), lineWidth: 1).frame(width: 64, height: 64)
+                Image(systemName: "briefcase.fill").font(.system(size: 24)).foregroundColor(AZ.lime)
+            }
+            VStack(spacing: 5) {
+                Text(tr("إتقان العمل")).font(AZFont.ui(18, .bold))
+                Text(tr("قريبًا إن شاء الله")).font(AZFont.ui(11.5, .bold)).foregroundColor(AZ.navy)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(Capsule().fill(AZ.gold))
+            }
+            Text(tr("«إن الله يحب إذا عمل أحدكم عملًا أن يتقنه»"))
+                .font(AZFont.ui(13, .medium)).foregroundColor(AZ.gold).multilineTextAlignment(.center)
+            Text(tr("رواه أبو يعلى والطبراني — حسّنه الألباني")).font(AZFont.ui(10)).foregroundColor(AZ.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .background(RoundedRectangle(cornerRadius: 18).fill(LinearGradient(colors: [AZ.royal.opacity(0.22), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(AZ.line, lineWidth: 0.6))
+    }
+    private func soon(_ icon: String, _ t: String) -> some View {
+        HStack(spacing: 5) { Image(systemName: icon).font(.system(size: 10.5)); Text(t).font(AZFont.ui(11, .medium)) }
+            .foregroundColor(AZ.muted)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+    }
+}
+
+/// Owed prayer: an hourglass with a soft gold glow that breathes, so it reads as "time is running".
+struct OwedPulse: View {
+    @StateObject private var on = HoverState()
+    var body: some View {
+        ZStack {
+            Circle().fill(AZ.gold.opacity(on.on ? 0.26 : 0.10))
+                .scaleEffect(on.on ? 1.12 : 0.92)
+            Image(systemName: "hourglass").font(.system(size: 15, weight: .semibold)).foregroundColor(AZ.gold)
+                .rotationEffect(.degrees(on.on ? 180 : 0))
+        }
+        .frame(width: 34, height: 34)
+        .onAppear { withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { on.on = true } }
     }
 }
 
@@ -1069,6 +1190,16 @@ struct AlertNotch: View {
 
     @ViewBuilder private var icon: some View {
         switch alert {
+        case .pre where model.jamaahHint:
+            FajrSteps(count: 6, mini: true).frame(width: 78, height: 34)
+        case .owed:
+            OwedPulse()
+        case .journal:
+            ZStack {
+                Circle().fill(AZ.gold.opacity(0.15))
+                Image(systemName: "book.pages.fill").font(.system(size: 15)).foregroundColor(AZ.gold)
+            }
+            .frame(width: 34, height: 34)
         case .fasting:
             Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundStyle(AZ.accentGradient)
         case .nafl(let k, _), .naflCheck(let k):
@@ -1135,6 +1266,9 @@ struct AlertNotch: View {
         case .naflCheck(let k): return k.checkTitle
         case .zakat(let t, _): return t
         case .share(let t, _): return t
+        case .journal: return tr("يومياتي")
+        case .sleep: return tr("نوم الفجر")
+        case .owed(let p, _): return trf("لسه ما صلّيتش %@", p.arabic(friday: engine.isFriday && p == .dhuhr))
         }
     }
     private var bodyText: String {
@@ -1152,6 +1286,9 @@ struct AlertNotch: View {
         case .rahim(_, let m, _): return m.text
         case .zakat(_, let b): return b
         case .share(_, let b): return b
+        case .journal(let q): return q
+        case .sleep(let t): return t
+        case .owed(_, let end): return trf("الوقت لحد %@… قوم صلّي", AR.time(end, tz: engine.tz, ampm: true))
         case .nafl(_, let m): return m.text
         case .naflCheck(let k): return k == .duha ? tr("لو صلّيتها، سجّلها عشان تبان في تقريرك") : tr("لو قمت، سجّلها عشان تبان في تقريرك")
         }
@@ -1160,7 +1297,9 @@ struct AlertNotch: View {
         switch alert {
         case .peek(let m, _): return m.source
         case .fasting(_, let d): return d
-        case .pre(let p, let t): return "\(p.arabic(friday: engine.isFriday)) \(AR.time(t, tz: engine.tz, ampm: true))"
+        case .pre(let p, let t):
+            if model.jamaahHint { return tr("صلاة الجماعة أفضل من صلاة الفرد بسبع وعشرين درجة — متفق عليه") }
+            return "\(p.arabic(friday: engine.isFriday)) \(AR.time(t, tz: engine.tz, ampm: true))"
         case .adhkar(_, let m): return m.source
         case .sadaqa(let m): return m.source
         case .nafl(_, let m): return m.source
@@ -1216,7 +1355,7 @@ struct AlertNotch: View {
                     .background(Capsule().fill(AZ.accentGradient))
             }.buttonStyle(.plain)
         } else if case .zakat = alert {
-            Button { model.alert = nil; withAnimation(NotchAnim.open) { model.tab = 2; model.expanded = true } } label: {
+            Button { model.alert = nil; model.tab = 2; model.open() } label: {
                 Text(tr("احسبها")).font(AZFont.ui(11, .semibold)).foregroundColor(AZ.navy)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing)))
@@ -1238,6 +1377,26 @@ struct AlertNotch: View {
                 Text(tr("اقرأها")).font(AZFont.ui(11, .semibold)).foregroundColor(AZ.navy)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(AZ.accentGradient))
+            }.buttonStyle(.plain)
+        } else if case .journal = alert {
+            Button { model.onOpenJournal?(); model.dismissAlert() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "pencil").font(.system(size: 10, weight: .bold))
+                    Text(tr("اكتبها")).font(AZFont.ui(11, .bold))
+                }
+                .foregroundColor(AZ.navy)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing)))
+            }.buttonStyle(.plain)
+        } else if case .owed = alert {
+            Button { model.onLockOwed?(); model.dismissAlert() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
+                    Text(tr("يلا… اقفل دلوقتي")).font(AZFont.ui(11, .bold))
+                }
+                .foregroundColor(AZ.navy)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing)))
             }.buttonStyle(.plain)
         } else if case .share = alert {
             Button { model.onShare?(nil); model.dismissAlert() } label: {
@@ -1269,29 +1428,40 @@ struct AlertNotch: View {
 struct ExpandedNotch: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var engine: PrayerEngine
+    @Namespace private var tabNS
 
     var body: some View {
         let next = engine.next
         let tz = engine.tz
         VStack(spacing: 10) {
             HStack {
-                HStack(spacing: 6) {
-                    AZSwoosh().fill(AZ.lime).frame(width: 16, height: 10)
-                    Text(engine.settings.location.name).font(AZFont.ui(11.5, .semibold)).lineLimit(1)
-                }
+                sectionSwitch
                 Spacer(minLength: model.notchWidth + 10)
-                Text("\(AR.weekday(engine.now, tz: tz)) · \(Hijri.string(engine.now, adjust: engine.settings.hijriAdjust))")
-                    .font(AZFont.ui(10.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.8)
+                let h = Hijri.components(engine.now, adjust: engine.settings.hijriAdjust)
+                Text("\(AR.weekday(engine.now, tz: tz)) · \(AR.num(h.day)) \(Hijri.monthNames[max(0, min(11, h.month - 1))])")
+                    .font(AZFont.ui(10.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: max(80, (model.expandedSize.width - model.notchWidth) / 2 - 40), alignment: .trailing)
             }
             .frame(height: model.notchHeight)
-            .padding(.horizontal, 26)
+            .padding(.horizontal, 22)
 
+            if model.section == 1 {
+                WorkSoonView()
+                    .padding(.horizontal, 18)
+                    .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity),
+                                            removal: .opacity))
+            } else {
             tabBar
 
+            Group {
             if model.tab == 1 {
                 ReportTab(engine: engine).padding(.horizontal, 18)
             } else if model.tab == 2 {
                 GivingTab(adjust: engine.settings.hijriAdjust).padding(.horizontal, 18)
+            } else if model.tab == 3 {
+                RahimTab(store: .shared).padding(.horizontal, 18)
+            } else if model.tab == 4 {
+                HimmaTab().padding(.horizontal, 18)
             } else {
             HStack(spacing: 6) {
                 ForEach(Prayer.allCases, id: \.self) { p in
@@ -1347,10 +1517,11 @@ struct ExpandedNotch: View {
             }
             .padding(.horizontal, 18)
 
-            if StoryFeature.onMac {
-                ShareTodayCard { model.onShare?($0) }
-                    .padding(.horizontal, 18)
+            HStack(spacing: 8) {
+                JournalCard(store: .shared) { model.onOpenJournal?() }
+                if StoryFeature.onMac { ShareTodayCard(compact: true) { model.onShare?($0) } }
             }
+            .padding(.horizontal, 18)
 
             HStack(spacing: 8) {
                 if let owed = model.owedPrayer {
@@ -1389,19 +1560,50 @@ struct ExpandedNotch: View {
             }
             .padding(.horizontal, 22)
             }
+            }
+            .id(model.tab)
+            // Slide in from the side you're moving towards, like a page turning in the notch.
+            .transition(.asymmetric(
+                insertion: .move(edge: model.tabForward ? .trailing : .leading).combined(with: .opacity),
+                removal: .opacity.animation(.easeOut(duration: 0.12))))
+            }
         }
+    }
+
+    /// إتقان العبادة / إتقان العمل — two halves of the notch, sitting beside the camera.
+    private var sectionSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach(Array([(tr("العبادة"), "moon.stars.fill"), (tr("العمل"), "briefcase.fill")].enumerated()), id: \.offset) { i, it in
+                let on = model.section == i
+                Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { model.section = i } } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: it.1).font(.system(size: 9.5, weight: .bold))
+                        Text(it.0).font(AZFont.ui(10.5, on ? .bold : .medium)).lineLimit(1).fixedSize()
+                    }
+                    .foregroundColor(on ? AZ.navy : AZ.muted)
+                    .padding(.horizontal, 9).padding(.vertical, 3.5)
+                    .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                    .contentShape(Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.07)))
     }
 
     private var tabBar: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             HStack(spacing: 2) {
-                ForEach(Array([tr("اليوم"), tr("التقرير"), tr("العطاء")].enumerated()), id: \.offset) { i, title in
-                    Button { withAnimation(.easeInOut(duration: 0.18)) { model.tab = i } } label: {
+                ForEach(Array([tr("اليوم"), tr("التقرير"), tr("العطاء"), tr("صلة الرحم"), tr("همّتي")].enumerated()), id: \.offset) { i, title in
+                    Button { model.selectTab(i) } label: {
                         Text(title).font(AZFont.ui(11, model.tab == i ? .bold : .medium))
                             .foregroundColor(model.tab == i ? AZ.navy : AZ.muted)
-                            .frame(width: 70).padding(.vertical, 4)
-                            .background(Capsule().fill(model.tab == i ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                            .frame(width: 64).padding(.vertical, 4)
+                            .background {
+                                // The lime pill glides from tab to tab.
+                                if model.tab == i { Capsule().fill(AZ.accentGradient).matchedGeometryEffect(id: "tabPill", in: tabNS) }
+                            }
                     }.buttonStyle(.plain)
                 }
             }
@@ -1443,7 +1645,7 @@ struct ExpandedNotch: View {
                         .font(AZFont.ui(9.5)).foregroundColor(done ? AZ.lime : AZ.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold)).foregroundColor(AZ.muted)
+                Image(systemName: Lang.en ? "chevron.right" : "chevron.left").font(.system(size: 10, weight: .bold)).foregroundColor(AZ.muted)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -1667,8 +1869,8 @@ struct AdhkarNotchReader: View {
                 VStack(spacing: 10) {
                     if let note = d.note { Text(note).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.gold) }
                     Text(d.text)
-                        .font(AZFont.naskh(19))
-                        .lineSpacing(4)
+                        .font(AZFont.ui(20, .medium))      // clear system Arabic, large: easier to read than the calligraphic face
+                        .lineSpacing(7)
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.5)
                         .lineLimit(7)
@@ -1694,6 +1896,22 @@ struct AdhkarNotchReader: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 18)
 
+            if allDone {
+                Button { withAnimation(NotchAnim.close) { model.reader = nil } } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 13, weight: .bold))
+                        Text(kind == .morning ? tr("تقبّل الله… يومك في حفظ الله") : tr("تقبّل الله… ليلتك في حفظ الله"))
+                            .font(AZFont.ui(12.5, .bold))
+                    }
+                    .foregroundColor(AZ.navy)
+                    .frame(maxWidth: .infinity).padding(.vertical, 9)
+                    .background(Capsule().fill(AZ.accentGradient))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 26)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
             HStack {
                 Button { session.step(-1) } label: {
                     HStack(spacing: 4) {
@@ -1715,6 +1933,8 @@ struct AdhkarNotchReader: View {
             .font(AZFont.ui(10.5, .medium))
             .padding(.horizontal, 26)
             .padding(.bottom, 12)
+            }
         }
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: allDone)
     }
 }

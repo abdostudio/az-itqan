@@ -93,6 +93,7 @@ final class SettingsUIState: ObservableObject {
     @Published var locError: String?
     @Published var loginItem = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
+    @Published var tab = 0
 }
 
 struct SettingsView: View {
@@ -100,16 +101,18 @@ struct SettingsView: View {
     @ObservedObject var engine: PrayerEngine
     let onTestLock: () -> Void
     var scrollable = true
+    /// Snapshot of the tabbed layout without a ScrollView (ScrollViews don't render offscreen).
+    var previewTabs = false
     @StateObject private var ui = SettingsUIState()
     private let locator = LocationProvider()
 
     var body: some View {
         ZStack {
             AZ.deepGradient.ignoresSafeArea()
-            if scrollable { ScrollView { form } } else { form }
+            if scrollable && !previewTabs { ScrollView { form } } else { form }
         }
         .foregroundColor(.white)
-        .frame(width: 640, height: scrollable ? 720 : nil)
+        .frame(width: 640, height: scrollable && !previewTabs ? 720 : nil)
         .tint(AZ.lime)
     }
 
@@ -117,15 +120,36 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     todayCard
-                    section(tr("الموقع"), "location.fill") { locationRows }
-                    section(tr("طريقة الحساب"), "function") { methodRows }
-                    section(tr("تعديل المواعيد بالدقايق (عشان تطابق مسجدك)"), "slider.horizontal.3") { offsetRows }
-                    section(tr("شاشة الصلاة"), "lock.fill") { lockRows }
-                    section(tr("التنبيهات والتذكير"), "bell.fill") { alertRows }
-                    section(tr("ورد القرآن اليومي"), "book.fill") { wirdRows }
-                    section(tr("الصدقة والزكاة"), "hands.and.sparkles.fill") { givingRows }
-                    section(tr("صلة الرحم"), "person.2.fill") { RahimSettings(settings: settings) }
-                    section(tr("عام"), "gearshape.fill") { generalRows }
+                    tabs
+                    if !scrollable || ui.tab == 0 {
+                        section(tr("مدينتي"), "location.fill") { locationRows }
+                        section("اللغة · Language", "globe") {
+                            row("اللغة · Language") {
+                                Picker("", selection: Binding(get: { Lang.code }, set: { Lang.switchTo($0) })) {
+                                    Text("العربية").tag("ar")
+                                    Text("English").tag("en")
+                                }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                            }
+                            if !Lang.en {
+                                row(tr("اللهجة")) { DialectPicker(settings: settings) }
+                                Text(tr("بتغيّر كلام الأداة بس… القرآن والأحاديث والأذكار زي ما هي.")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                            }
+                        }
+                        section(tr("شاشة الصلاة"), "lock.fill") { lockRows }
+                    }
+                    if !scrollable || ui.tab == 1 {
+                        section(tr("التنبيهات والتذكير"), "bell.fill") { alertRows }
+                        section(tr("ورد القرآن اليومي"), "book.fill") { wirdRows }
+                    }
+                    if !scrollable || ui.tab == 2 {
+                        section(tr("الصدقة والزكاة"), "hands.and.sparkles.fill") { givingRows }
+                        section(tr("صلة الرحم"), "person.2.fill") { RahimSettings(settings: settings) }
+                    }
+                    if !scrollable || ui.tab == 3 {
+                        section(tr("طريقة الحساب"), "function") { methodRows }
+                        section(tr("تعديل المواعيد بالدقايق (عشان تطابق مسجدك)"), "slider.horizontal.3") { offsetRows }
+                        section(tr("عام"), "gearshape.fill") { generalRows }
+                    }
                     credits
                     footer
                 }
@@ -135,6 +159,31 @@ struct SettingsView: View {
     }
 
     // MARK: pieces
+
+    /// Four simple tabs instead of one long page.
+    private var tabs: some View {
+        let items: [(String, String)] = [(tr("الأساسي"), "house.fill"), (tr("التذكير"), "bell.fill"),
+                                         (tr("العطاء"), "heart.fill"), (tr("متقدم"), "slider.horizontal.3")]
+        return HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                let on = ui.tab == i
+                Button { withAnimation(.easeInOut(duration: 0.18)) { ui.tab = i } } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: it.1).font(.system(size: 11, weight: .semibold))
+                        Text(it.0).font(AZFont.ui(12.5, on ? .bold : .medium))
+                    }
+                    .foregroundColor(on ? AZ.navy : AZ.muted)
+                    .frame(maxWidth: .infinity).padding(.vertical, 7)
+                    .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                    .contentShape(Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .opacity(scrollable ? 1 : 0)
+        .frame(height: scrollable ? nil : 0)
+    }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -339,6 +388,10 @@ struct SettingsView: View {
         Toggle(tr("تذكير بصلاة الضحى (نص الوقت بين الشروق والظهر)"), isOn: $settings.duhaReminder).font(AZFont.ui(12.5))
         Toggle(tr("تذكير بقيام الليل (أول الثلث الأخير من الليل)"), isOn: $settings.qiyamReminder).font(AZFont.ui(12.5))
         Toggle(tr("تذكير بأيام الصيام (الاثنين والخميس، الأيام البيض، عرفة، عاشوراء، ست شوال…)"), isOn: $settings.fastingReminders).font(AZFont.ui(12.5))
+        Toggle(tr("فكّرني أنام بدري عشان ألحق الفجر"), isOn: $settings.sleepReminder).font(AZFont.ui(12.5))
+        if settings.sleepReminder {
+            stepper(tr("عاوز أنام"), $settings.sleepHours, 6...9, unit: tr("ساعات قبل الفجر"))
+        }
         Toggle(tr("صوت مع الأذان"), isOn: $settings.soundEnabled).font(AZFont.ui(12.5))
         if settings.soundEnabled {
             row(tr("الصوت")) {
@@ -398,12 +451,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var generalRows: some View {
-        row("اللغة · Language") {
-            Picker("", selection: Binding(get: { Lang.code }, set: { Lang.switchTo($0) })) {
-                Text("العربية").tag("ar")
-                Text("English").tag("en")
-            }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
-        }
         UpdateRow(checker: UpdateChecker.shared)
         row(tr("شكل النوتش وهي هادية")) {
             Picker("", selection: $settings.idleLevel) {
@@ -549,7 +596,7 @@ struct ZakatDueRow: View {
                 Text("—").tag(0)
                 ForEach(1...12, id: \.self) { Text(Hijri.monthNames[$0 - 1]).tag($0) }
             }.labelsHidden().frame(width: 120)
-            TextField(tr("العملة"), text: $zakat.currency).frame(width: 64)
+            TextField(tr("العملة"), text: $zakat.currency).rtlField().frame(width: 64)
         }
     }
 }

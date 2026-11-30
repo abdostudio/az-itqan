@@ -226,7 +226,7 @@ struct RahimSettings: View {
                 HStack(spacing: 8) {
                     Group {
                         if RenderMode.offscreen { Text(p.name.isEmpty ? tr("الاسم") : p.name) }
-                        else { TextField(tr("الاسم (ماما، خالي، جدتي…)"), text: $p.name).textFieldStyle(.plain) }
+                        else { TextField(tr("الاسم (ماما، خالي، جدتي…)"), text: $p.name).textFieldStyle(.plain).rtlField() }
                     }
                     .font(AZFont.ui(12))
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -250,5 +250,106 @@ struct RahimSettings: View {
     private func lastText(_ p: Relative) -> String {
         guard let d = store.daysSince(p) else { return tr("لسه") }
         return d == 0 ? tr("كلّمته النهارده") : trf("من %@ يوم", AR.num(d))
+    }
+}
+
+// MARK: - Notch tab (next to اليوم / التقرير / العطاء)
+
+final class RahimDraft: ObservableObject { @Published var name = ""; @Published var every = 7 }
+
+struct RahimTab: View {
+    @ObservedObject var store: RahimStore
+    @StateObject private var draft = RahimDraft()
+    /// Only encouraging lines here (no «قاطع» warnings) — this card should feel warm.
+    @StateObject private var line = LineHolder(msg: RahimStore.rotator.pick(RahimStore.hadith.filter {
+        $0.text != tr("لا يدخل الجنة قاطع")
+            && $0.text != tr("الرحم معلّقة بالعرش تقول: من وصلني وصله الله، ومن قطعني قطعه الله")
+    }))
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.2.fill").font(.system(size: 14)).foregroundColor(AZ.gold)
+                    .frame(width: 32, height: 32).background(Circle().fill(AZ.gold.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 2) {
+                    let n = store.contacted(lastDays: 7)
+                    Text(n == 0 ? tr("مين من أهلك هتكلّمه النهارده؟") : trf("وصلت %@ من أهلك الأسبوع ده… ما شاء الله", AR.num(n)))
+                        .font(AZFont.ui(12.5, .semibold))
+                    Text(line.msg.text + (line.msg.source.map { " · \($0)" } ?? "")).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [AZ.gold.opacity(0.12), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+
+            let people = store.people.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            if people.isEmpty {
+                Text(tr("ضيف اللي عاوز تفتكر تكلّمهم… أمك، أبوك، أخواتك، خالتك")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+            } else {
+                VStack(spacing: 5) {
+                    ForEach(people.sorted { overdue($0) > overdue($1) }.prefix(4)) { r in row(r) }
+                }
+            }
+            addRow
+        }
+    }
+
+    private func overdue(_ r: Relative) -> Int { (store.daysSince(r) ?? 999) - r.everyDays }
+
+    private func row(_ r: Relative) -> some View {
+        let days = store.daysSince(r)
+        let due = overdue(r) >= 0
+        return HStack(spacing: 8) {
+            Circle().fill(due ? AZ.gold : AZ.lime).frame(width: 7, height: 7)
+            Text(r.name).font(AZFont.ui(12, .semibold)).lineLimit(1)
+            Text(days.map { $0 == 0 ? tr("كلّمته النهارده") : trf("من %@ يوم", AR.num($0)) } ?? tr("لسه"))
+                .font(AZFont.ui(10)).foregroundColor(due ? AZ.gold : AZ.muted)
+            Spacer(minLength: 4)
+            if days != 0 {
+                Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { store.markContacted(r.id) } } label: {
+                    Text(tr("وصلته ✓")).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.navy)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(AZ.accentGradient))
+                }.buttonStyle(.plain)
+            } else {
+                Text(tr("تقبّل الله")).font(AZFont.ui(10.5, .semibold)).foregroundColor(AZ.lime)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 11).fill(AZ.cardGradient))
+        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(AZ.line, lineWidth: 0.5))
+    }
+
+    private var addRow: some View {
+        HStack(spacing: 6) {
+            Group {
+                if RenderMode.offscreen { Text(tr("اسم جديد…")).foregroundColor(AZ.muted).frame(maxWidth: .infinity, alignment: .leading) }
+                else { TextField(tr("اسم جديد…"), text: $draft.name).textFieldStyle(.plain).rtlField().onSubmit(add) }
+            }
+            .font(AZFont.ui(11.5))
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
+            Menu {
+                ForEach(RahimStore.frequencies, id: \.0) { f in Button(f.1) { draft.every = f.0 } }
+            } label: {
+                Text(RahimStore.frequencies.first { $0.0 == draft.every }?.1 ?? "").font(AZFont.ui(10.5, .semibold)).foregroundColor(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.white.opacity(0.09)))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            Button(action: add) {
+                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundColor(AZ.navy)
+                    .frame(width: 24, height: 24).background(Circle().fill(AZ.accentGradient))
+            }.buttonStyle(.plain)
+        }
+    }
+
+    private func add() {
+        let n = draft.name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        store.people.append(Relative(name: n, everyDays: draft.every, last: Date()))
+        draft.name = ""
     }
 }

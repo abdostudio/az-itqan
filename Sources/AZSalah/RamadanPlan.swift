@@ -148,6 +148,7 @@ struct RamadanPlanView: View {
                 // Quick add
                 HStack(spacing: 8) {
                     TextField(tr("اكتب هدف واضغط Enter… مثلاً: ختم القرآن مرتين"), text: $plan.draft)
+                        .rtlField()
                         .textFieldStyle(.plain)
                         .font(AZFont.ui(13.5))
                         .padding(.horizontal, 12).padding(.vertical, 10)

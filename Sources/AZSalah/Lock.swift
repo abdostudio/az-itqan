@@ -15,6 +15,11 @@ final class LockModel: ObservableObject {
     @Published var snoozesLeft = 1
     @Published var appear = false
     @Published var stage: Stage = .main
+    /// The short reflection question on the "I prayed" screen; it changes every time.
+    enum Reflect: Int { case read, ayah, dua }
+    @Published var reflect: Reflect = .read
+    @Published var reflectSurahs: [String] = []
+    @Published var reflectText = ""
     @Published var snoozeUnlockAt = Date()
     @Published var snoozeLine = Msg("")
     @Published var snoozeHadith = Msg("")
@@ -55,6 +60,7 @@ final class LockModel: ObservableObject {
     static let pledgeRotator = Rotator(key: "recent.pledge", memory: 4)
     static let pledgeNoteRotator = Rotator(key: "recent.pledgeNote", memory: 3)
     var doneAfter: TimeInterval = 180
+    var emergencyHold: Double = 2
     var snoozeMinutes = 5
     var snoozeWindowEnd = Date()
     var tz: TimeZone = .current
@@ -70,7 +76,29 @@ final class LockModel: ObservableObject {
     }
 
     func back() { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { stage = .main } }
-    func openProof() { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { stage = .proof } }
+    func openProof() {
+        // Next question in the rotation: قريت بإيه → آية لمستك → دعيت بإيه → …
+        let n = UserDefaults.standard.integer(forKey: "reflect.next")
+        UserDefaults.standard.set(n + 1, forKey: "reflect.next")
+        reflect = Reflect(rawValue: n % 3) ?? .read
+        reflectSurahs = []; reflectText = ""
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { stage = .proof }
+    }
+
+    /// Adds what was picked/written to today's journal (merging with anything already there).
+    func saveReflection() {
+        let text = reflectText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reflectSurahs.isEmpty || !text.isEmpty else { return }
+        var e = JournalStore.shared.entry()
+        for n in reflectSurahs where !e.surahs.contains(n) { e.surahs.append(n) }
+        func add(_ old: String) -> String { old.isEmpty ? text : (text.isEmpty ? old : old + "\n" + text) }
+        switch reflect {
+        case .read: if !text.isEmpty { e.readNext = add(e.readNext) }
+        case .ayah: e.ayah = add(e.ayah)
+        case .dua: e.duaSelf = add(e.duaSelf)
+        }
+        JournalStore.shared.save(e)
+    }
 }
 
 enum LockEnd { case prayed, timeUp, snoozed, emergency }
@@ -102,7 +130,8 @@ final class LockController {
         model.message = pick.msg
         model.palestine = MessagePicker.palestineRotator.pick(Palestine.items)
         model.snoozesLeft = snoozesLeft
-        model.doneAfter = TimeInterval(settings.doneAfterMinutes * 60)
+        model.doneAfter = TimeInterval(settings.effDoneAfterMinutes * 60)
+        model.emergencyHold = settings.emergencyHoldSeconds
         model.snoozeMinutes = settings.snoozeMinutes
         model.snoozeWindowEnd = adhanTime.addingTimeInterval(TimeInterval(settings.snoozeWindowMinutes * 60))
         model.tz = tz
@@ -314,6 +343,13 @@ struct LockView: View {
             AZ.deepGradient
             RadialGradient(colors: [AZ.royal.opacity(0.55), .clear], center: .center, startRadius: 10, endRadius: 620)
             RadialGradient(colors: [AZ.lime.opacity(0.10), .clear], center: UnitPoint(x: 0.5, y: 0.32), startRadius: 0, endRadius: 360)
+            if model.prayer == .fajr {
+                // Fajr: a darker night with the dawn rising from the bottom.
+                Color.black.opacity(0.35)
+                LinearGradient(stops: [.init(color: .clear, location: 0.55),
+                                       .init(color: AZ.royal.opacity(0.25), location: 0.8),
+                                       .init(color: AZ.gold.opacity(0.22), location: 1)], startPoint: .top, endPoint: .bottom)
+            }
         }
         .ignoresSafeArea()
     }
@@ -347,6 +383,7 @@ struct LockView: View {
                 if let s = model.message.source {
                     Text(s).font(AZFont.ui(13)).foregroundColor(AZ.muted)
                 }
+                if model.prayer == .fajr { FajrSteps().frame(width: 420, height: 46).padding(.top, 4) }
                 countdown(left: left, total: total).padding(.top, 8)
                 Spacer(minLength: 24)
             }
@@ -410,7 +447,8 @@ struct LockView: View {
                     if model.allowEmergency { Text("·") }
                 }
                 if model.allowEmergency {
-                    HoldButton(title: tr("طوارئ حقيقية (اضغط مطوّل)"), holdingTitle: tr("استمر…"), seconds: 2,
+                    HoldButton(title: model.emergencyHold > 2 ? trf("طوارئ حقيقية (اضغط %@ ثواني)", AR.num(Int(model.emergencyHold))) : tr("طوارئ حقيقية (اضغط مطوّل)"),
+                               holdingTitle: tr("استمر…"), seconds: model.emergencyHold,
                                tint: Color(hex: 0xFFB4A6), prominent: false) { onEnd(.emergency) }
                 }
             }
@@ -510,11 +548,10 @@ struct LockView: View {
                 Text(model.proofDua.text).font(AZFont.naskh(22)).foregroundColor(AZ.gold).multilineTextAlignment(.center)
                 if let s = model.proofDua.source { Text(s).font(AZFont.ui(11)).foregroundColor(AZ.muted) }
             }
-            VStack(spacing: 2) {
-                Text(model.pledgeNote.text).font(AZFont.ui(12.5)).foregroundColor(AZ.muted)
-                if let s = model.pledgeNote.source { Text(s).font(AZFont.ui(10.5)).foregroundColor(AZ.muted.opacity(0.7)) }
+            ReflectCard(model: model)
+            HoldButton(title: trf("اضغط ٣ ثواني: «%@»", model.pledge), holdingTitle: tr("تقبّل الله…"), seconds: 3) {
+                model.saveReflection(); onEnd(.prayed)
             }
-            HoldButton(title: trf("اضغط ٣ ثواني: «%@»", model.pledge), holdingTitle: tr("تقبّل الله…"), seconds: 3) { onEnd(.prayed) }
             HStack(spacing: 12) {
                 ForEach(Prayer.fard, id: \.self) { p in
                     let done = model.todayDone.contains(p)
@@ -568,4 +605,116 @@ struct ArchInsettable: InsettableShape {
     var amount: CGFloat = 0
     func path(in rect: CGRect) -> Path { MihrabArch().path(in: rect.insetBy(dx: amount, dy: amount)) }
     func inset(by a: CGFloat) -> ArchInsettable { ArchInsettable(amount: amount + a) }
+}
+
+/// On the "I prayed" screen: one short question that changes each time (what you recited / a verse that
+/// touched you / what you asked for). Optional — it never blocks closing. Answers go to يومياتي.
+struct ReflectCard: View {
+    @ObservedObject var model: LockModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Label(title, systemImage: icon).font(AZFont.ui(13.5, .semibold)).foregroundColor(AZ.lime)
+                Spacer()
+                Text(tr("اختياري · بيتحفظ في يومياتك")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+            }
+            if model.reflect == .read {
+                ToggleChips(items: ShortSurahs.chips, selected: Set(model.reflectSurahs)) { n in
+                    if let i = model.reflectSurahs.firstIndex(of: n) { model.reflectSurahs.remove(at: i) } else { model.reflectSurahs.append(n) }
+                }
+            }
+            Group {
+                if RenderMode.offscreen {
+                    Text(hint).foregroundColor(AZ.muted).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    TextField(hint, text: $model.reflectText).textFieldStyle(.plain).rtlField()
+                }
+            }
+            .font(AZFont.ui(13))
+            .padding(9)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AZ.line, lineWidth: 0.6))
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AZ.line, lineWidth: 0.6))
+    }
+    private var title: String {
+        switch model.reflect {
+        case .read: return tr("قريت بإيه في الصلاة دي؟")
+        case .ayah: return tr("في آية لمستك في الصلاة دي؟")
+        case .dua: return tr("دعيت بإيه في الصلاة دي؟")
+        }
+    }
+    private var icon: String {
+        switch model.reflect { case .read: return "book.fill"; case .ayah: return "sparkles"; case .dua: return "hands.sparkles.fill" }
+    }
+    private var hint: String {
+        switch model.reflect {
+        case .read: return tr("أو اكتب سورة / آيات تانية…")
+        case .ayah: return tr("اكتب الآية أو معناها…")
+        case .dua: return tr("اكتب دعوتك…")
+        }
+    }
+}
+
+/// Fajr only: footsteps walking across to the mihrab, each one lighting up then leaving a soft glow.
+/// Horizontal only, calm, and it runs only while the prayer screen is on screen.
+struct FajrSteps: View {
+    var count = 14
+    var mini = false
+    static let step = 0.26, rest = 2.4
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+            let cycle = Double(count) * Self.step + Self.rest
+            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+            GeometryReader { g in
+                let w = g.size.width, h = g.size.height
+                let edge: CGFloat = mini ? 8 : 22
+                let mihrabX: CGFloat = Lang.en ? w - edge : edge          // walking towards the mihrab
+                let startX: CGFloat = Lang.en ? 6 : w - 6
+                ZStack {
+                    ForEach(0..<count, id: \.self) { i in
+                        let b = brightness(t - Double(i) * Self.step)
+                        let x = startX + (mihrabX - startX) * CGFloat(i) / CGFloat(count) * 0.85
+                        Capsule()
+                            .fill(b > 0.6 ? AZ.lime : AZ.gold)
+                            .frame(width: mini ? 9 : 16, height: mini ? 5 : 9)
+                            .rotationEffect(.degrees(Lang.en ? 0 : 180))
+                            .opacity(b)
+                            .shadow(color: AZ.lime.opacity(b > 0.6 ? 0.8 : 0), radius: 6)
+                            .position(x: x, y: h / 2 + (i % 2 == 0 ? (mini ? -3 : -6) : (mini ? 4 : 8)))
+                    }
+                    let lit = t >= Double(count) * Self.step && t < Double(count) * Self.step + 1.8
+                    MihrabMini()
+                        .stroke(AZ.gold, lineWidth: 1.6)
+                        .frame(width: mini ? 14 : 26, height: mini ? 19 : 34)
+                        .shadow(color: AZ.gold.opacity(lit ? 0.9 : 0.2), radius: lit ? 12 : 3)
+                        .position(x: mihrabX, y: h / 2)
+                }
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+    }
+
+    private func brightness(_ local: Double) -> Double {
+        if local < 0 { return 0 }
+        if local < 0.25 { return local / 0.25 }
+        if local < 1.6 { return 1 - (local - 0.25) / 1.35 * 0.62 }
+        return max(0, 0.38 * (1 - (local - 1.6) / 1.2))
+    }
+}
+
+/// A small mihrab arch outline.
+struct MihrabMini: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + r.height * 0.45))
+        p.addQuadCurve(to: CGPoint(x: r.midX, y: r.minY), control: CGPoint(x: r.minX, y: r.minY + r.height * 0.05))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + r.height * 0.45), control: CGPoint(x: r.maxX, y: r.minY + r.height * 0.05))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        return p
+    }
 }

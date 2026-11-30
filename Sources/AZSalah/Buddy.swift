@@ -128,7 +128,7 @@ struct BuddySettings: View {
     private func field(_ placeholder: String, _ value: Binding<String>, width: CGFloat) -> some View {
         Group {
             if RenderMode.offscreen { Text(value.wrappedValue.isEmpty ? placeholder : value.wrappedValue) }
-            else { TextField(placeholder, text: value).textFieldStyle(.plain) }
+            else { TextField(placeholder, text: value).textFieldStyle(.plain).rtlField() }
         }
         .font(AZFont.ui(12))
         .padding(.horizontal, 8).padding(.vertical, 4)

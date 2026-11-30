@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>AZ Itqan Cover</title>
+<style>
+@font-face{font-family:"Plex";src:url("file:///Users/azcreative/Library/Fonts/IBMPlexSansArabic-Regular.ttf");font-weight:400}
+@font-face{font-family:"Plex";src:url("file:///Users/azcreative/Library/Fonts/IBMPlexSansArabic-SemiBold.ttf");font-weight:600}
+@font-face{font-family:"Plex";src:url("file:///Users/azcreative/Library/Fonts/ArbFONTS-IBMPlexArabic-Bold.ttf");font-weight:700}
+@font-face{font-family:"Thuluth";src:url("file:///Users/azcreative/Library/Fonts/DecoTypeThuluth.ttf")}
+@font-face{font-family:"AmiriQ";src:url("file:///Users/azcreative/Library/Fonts/Amiri%20Bold.ttf")}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1640px;height:624px;overflow:hidden;background:#061230}
+body{font-family:"Plex",sans-serif;color:#fff;position:relative;
+  background:
+    radial-gradient(700px 520px at 30% 0%, rgba(40,80,230,.55), transparent 70%),
+    radial-gradient(620px 460px at 92% 110%, rgba(31,63,209,.45), transparent 70%),
+    radial-gradient(500px 300px at 70% 30%, rgba(212,255,36,.06), transparent 70%),
+    linear-gradient(160deg,#071640 0%,#061230 45%,#0a1a5c 100%);}
+/* mihrab arch outline behind the notch */
+.arch{position:absolute;left:150px;top:40px;width:640px;height:760px;
+  border:1.5px solid transparent;border-bottom:none;
+  border-radius:50% 50% 0 0/ 34% 34% 0 0;
+  background:linear-gradient(180deg,rgba(255,255,255,.04),transparent 60%) padding-box,
+             linear-gradient(160deg,rgba(212,255,36,.55),rgba(80,120,255,.5) 55%,transparent 85%) border-box;
+  -webkit-mask:linear-gradient(#000 60%,transparent);}
+/* the screen edge at the top */
+.edge{position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.25) 20%,rgba(255,255,255,.25) 80%,transparent)}
+/* notch panel hanging from the top */
+.notch{position:absolute;left:250px;top:0;width:600px;height:418px;border-radius:0 0 36px 36px;overflow:hidden;
+  box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06),0 0 120px rgba(60,100,255,.35)}
+.notch img{position:absolute;width:739px;left:-69px;top:-1px}
+.glow{position:absolute;left:330px;top:400px;width:440px;height:60px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(212,255,36,.35),transparent);filter:blur(14px)}
+/* text */
+.copy{position:absolute;right:275px;top:0;bottom:0;width:480px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.kicker{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;color:#b9c6f2;letter-spacing:.2px}
+.kicker b{color:#D4FF24;font-weight:700}
+.dot{width:6px;height:6px;border-radius:50%;background:#D4FF24;box-shadow:0 0 10px #D4FF24}
+.name{font-family:"Thuluth";font-size:150px;line-height:1.15;margin-top:4px;
+  background:linear-gradient(180deg,#f4ffb8 0%,#D4FF24 55%,#a8d400 100%);-webkit-background-clip:text;color:transparent;
+  filter:drop-shadow(0 6px 30px rgba(212,255,36,.25))}
+.tag{font-family:"AmiriQ";font-size:34px;color:#fff;margin-top:8px}
+.sub{font-size:18px;line-height:1.75;color:#c5cff0;margin-top:14px;max-width:500px}
+.chips{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.chip{font-size:14px;font-weight:600;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e6ebff}
+.chip.l{background:linear-gradient(90deg,#D4FF24,#a8f06a);color:#061230;border:none}
+/* brand */
+.brand{position:absolute;left:275px;bottom:46px;display:flex;align-items:center;gap:14px;direction:ltr}
+.brand svg{height:30px}
+.brand span{font-size:14px;color:#8e9bc4;font-weight:600;letter-spacing:1px}
+.mac{position:absolute;right:275px;bottom:40px;font-size:14px;color:#8e9bc4;font-weight:600;direction:ltr;letter-spacing:.5px}
+.appname{direction:ltr;font-family:"Plex";font-weight:700;font-size:40px;letter-spacing:1px;color:#fff;line-height:1.2;display:flex;align-items:center;gap:12px}
+.appname i{font-style:normal;color:#D4FF24}
+.appname small{font-size:15px;font-weight:600;letter-spacing:.5px;color:#061230;background:#D4FF24;border-radius:999px;padding:3px 11px}
+</style>
+</head>
+<body>
+  <div class="edge"></div>
+    <div class="glow"></div>
+  <div class="notch"><img src="../../screenshots/2-notch-expanded.png" alt=""></div>
+
+  <div class="copy">
+    <div class="kicker"><span class="dot"></span><span>أداة النوتش <b>للماك</b></span></div>
+    <div class="name">إتقان</div>
+    <div class="appname">AZ <i>Itqan</i></div>
+    <div class="tag">إتقان في الشغل… وإتقان في الصلاة</div>
+    <div class="sub">مواعيد الصلاة على النوتش، وأذكار ووِرد يومي، وشاشة صلاة بتقفل الجهاز وقت الأذان لحد ما تقوم تصلّي.</div>
+    <div class="chips">
+      <span class="chip l">مواعيد الصلاة</span>
+      <span class="chip">أذكار الصباح والمساء</span>
+      <span class="chip">الوِرد اليومي</span>
+      <span class="chip">فلسطين في القلب</span>
+    </div>
+  </div>
+
+  <div class="brand">
+    <svg viewBox="0 0 603.62 422.01"><path fill="#fff" d="M78.62,0L.01,84.79v191.38l102.58-66.68v-107.68h87.02v113.64l102.25-32.74V0H78.62ZM189.61,276.28v145.71h102.25v-173.11l-102.25,27.4Z"/><path fill="#fff" d="M337.41,422.01v-88.85l147.44-231.31h-137.33V.04h256.09v84.78l-145.76,235.75h145.76v101.44h-266.21Z"/><polygon fill="#D4FF24" points="408 145.52 291.88 215.06 276.45 224.28 102.62 328.37 0 389.78 0 276.17 102.62 243.3 189.61 215.45 291.88 182.73 408 145.52"/><polygon fill="#fff" points="102.62 328.37 102.62 421.97 0 421.97 0 389.78 102.62 328.37"/></svg>
+    <span>AZ CREATIVE</span>
+  </div>
+  
+</body>
+</html>

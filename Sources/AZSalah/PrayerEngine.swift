@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import Combine
 
 /// Keeps today's times fresh and fires prayer events at the right moments.
@@ -27,6 +28,8 @@ final class PrayerEngine: ObservableObject {
     var onPreAlert: ((Prayer, Date) -> Void)?
     var onReminder: ((Msg, Bool) -> Void)?
     var onFasting: (([FastingDay]) -> Void)?
+    /// Bedtime nudge before Fajr: (fajr time, whole hours of sleep left).
+    var onSleep: ((Date, Int) -> Void)?
     var onAdhkar: ((MorningEvening.Kind) -> Void)?
     var onWird: (() -> Void)?
     var onSadaqa: (() -> Void)?
@@ -183,6 +186,29 @@ final class PrayerEngine: ObservableObject {
 
         // Family ties — checked every 20 s, not every second.
         if Int(now.timeIntervalSince1970) % 20 == 0 { checkRahim() }
+
+        // Bedtime for Fajr: tomorrow's Fajr − the sleep you want − 30 min to wind down.
+        // Adults need 7–9 h (AASM / National Sleep Foundation); the user picks 6–9 h, default 7.
+        // Shown only if the Mac is actually in use, at most twice a night (30 min apart).
+        if settings.sleepReminder, Int(now.timeIntervalSince1970) % 30 == 0 {
+            let nextFajr = (today[.fajr].flatMap { now < $0 ? $0 : nil }) ?? tomorrow[.fajr]
+            if let f = nextFajr {
+                let bedtime = f.addingTimeInterval(-Double(settings.sleepHours) * 3600 - 1800)
+                let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+                if now >= bedtime, now < f.addingTimeInterval(-45 * 60), idle < 120 {
+                    let k = "sleep." + String(Int(f.timeIntervalSince1970))
+                    let d = UserDefaults.standard
+                    let first = d.double(forKey: k + ".1")
+                    if first == 0 {
+                        d.set(now.timeIntervalSince1970, forKey: k + ".1")
+                        onSleep?(f, Int(f.timeIntervalSince(now) / 3600))
+                    } else if d.double(forKey: k + ".2") == 0, now.timeIntervalSince1970 - first >= 30 * 60 {
+                        d.set(now.timeIntervalSince1970, forKey: k + ".2")
+                        onSleep?(f, Int(f.timeIntervalSince(now) / 3600))
+                    }
+                }
+            }
+        }
 
         // Fasting reminder: the evening before, 20 minutes after Maghrib.
         if settings.fastingReminders, let m = today[.maghrib], now >= m.addingTimeInterval(20 * 60),

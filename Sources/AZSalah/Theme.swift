@@ -193,17 +193,20 @@ struct NotchShape: InsettableShape {
 
     func path(in rect: CGRect) -> Path {
         let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        let rad = min(radius, r.height / 2, r.width / 2)
+        // The body sits `topFlare` in from each side; the top corners curve outward into the screen edge
+        // (concave shoulders), so the island looks like it grows out of the bezel.
+        let f = min(topFlare, r.width / 4)
+        let L = r.minX + f, R = r.maxX - f
+        let rad = min(radius, r.height / 2, (R - L) / 2)
         var p = Path()
-        // little outward flare at the top corners so it melts into the bezel
-        p.move(to: CGPoint(x: r.minX - topFlare, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.minY + topFlare), control: CGPoint(x: r.minX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - rad))
-        p.addQuadCurve(to: CGPoint(x: r.minX + rad, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - rad, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY - rad), control: CGPoint(x: r.maxX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + topFlare))
-        p.addQuadCurve(to: CGPoint(x: r.maxX + topFlare, y: r.minY), control: CGPoint(x: r.maxX, y: r.minY))
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: L, y: r.minY + f), control: CGPoint(x: L, y: r.minY))
+        p.addLine(to: CGPoint(x: L, y: r.maxY - rad))
+        p.addQuadCurve(to: CGPoint(x: L + rad, y: r.maxY), control: CGPoint(x: L, y: r.maxY))
+        p.addLine(to: CGPoint(x: R - rad, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: R, y: r.maxY - rad), control: CGPoint(x: R, y: r.maxY))
+        p.addLine(to: CGPoint(x: R, y: r.minY + f))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: R, y: r.minY))
         p.closeSubpath()
         return p
     }
