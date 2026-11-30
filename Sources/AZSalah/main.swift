@@ -33,6 +33,18 @@ if let i = CommandLine.arguments.firstIndex(of: "--fasting-preview"), CommandLin
     exit(0)
 }
 
+if let i = CommandLine.arguments.firstIndex(of: "--banner"), CommandLine.arguments.count > i + 1 {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated { ReleaseBanner.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+    exit(0)
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--export"), CommandLine.arguments.count > i + 1 {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated { ContentExport.run(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+    exit(0)
+}
+
 if let i = CommandLine.arguments.firstIndex(of: "--story"), CommandLine.arguments.count > i + 1 {
     _ = NSApplication.shared
     MainActor.assumeIsolated { StoryCards.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }

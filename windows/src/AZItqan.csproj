@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>AZ Itqan</AssemblyName>
+    <RootNamespace>AZItqan</RootNamespace>
+    <Version>1.6.0</Version>
+    <AssemblyVersion>1.6.0.0</AssemblyVersion>
+    <FileVersion>1.6.0.0</FileVersion>
+    <Product>AZ Itqan</Product>
+    <Company>AZ Creative</Company>
+    <ApplicationIcon>Resources\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <NoWarn>$(NoWarn);CS1591;CS0168;CS0219;CS0414</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="QRCoder" Version="1.4.3" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\content.json" LogicalName="content.json" />
+    <EmbeddedResource Include="Resources\cities.json" LogicalName="cities.json" />
+    <EmbeddedResource Include="Resources\strings.en.json" LogicalName="strings.en.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources\strings.sa.json" LogicalName="strings.sa.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources\strings.win.en.json" LogicalName="strings.win.en.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources\strings.win.sa.json" LogicalName="strings.win.sa.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources\icon.ico" LogicalName="icon.ico" />
+    <None Include="Resources\fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Resources\adhan\*.m4a" Link="adhan\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

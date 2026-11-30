@@ -283,3 +283,59 @@ enum FastingPreview {
         }
     }
 }
+
+/// Release banner (1280×640) for the GitHub release page: `--banner <dir>`.
+enum ReleaseBanner {
+    @MainActor static func render(to dir: URL) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Run from the command line there is no app bundle: read the version from Resources/Info.plist.
+        let plist = NSDictionary(contentsOfFile: "Resources/Info.plist")
+        let v = (plist?["CFBundleShortVersionString"] as? String) ?? UpdateChecker.shared.current
+        let view = ZStack {
+            LinearGradient(colors: [Color(hex: 0x01030B), Color(hex: 0x041038), Color(hex: 0x0B1F5C)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [AZ.royal.opacity(0.55), .clear], center: .init(x: 0.78, y: 0.2), startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [AZ.lime.opacity(0.14), .clear], center: .init(x: 0.2, y: 0.95), startRadius: 0, endRadius: 420)
+            HStack(spacing: 60) {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 14) {
+                        AZMark(letterColor: .white, slashColor: AZ.lime).frame(height: 40)
+                        Text(verbatim: "AZ Itqan").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundColor(.white)
+                    }
+                    Text("إتقان في الشغل… وإتقان في الصلاة").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundColor(.white)
+                    Text("Excellence in work… excellence in prayer").font(.system(size: 22, weight: .medium, design: .rounded)).foregroundColor(AZ.muted)
+                    HStack(spacing: 10) {
+                        Text(verbatim: "v\(v)").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(AZ.navy)
+                            .padding(.horizontal, 16).padding(.vertical, 7).background(Capsule().fill(AZ.accentGradient))
+                        Text(verbatim: "macOS 13+").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundColor(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().strokeBorder(Color.white.opacity(0.3)))
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                }
+                // The notch with an after-prayer dhikr dropping out of it
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 26).fill(Color.black.opacity(0.35)).frame(width: 440, height: 300)
+                        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.white.opacity(0.12)))
+                    UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16).fill(Color.black).frame(width: 220, height: 40)
+                    Capsule().fill(Color.black).frame(width: 260, height: 52)
+                        .overlay(Capsule().strokeBorder(AZ.lime.opacity(0.85), lineWidth: 1.2))
+                        .overlay(Text("أَسْتَغْفِرُ اللهَ").font(.system(size: 22, weight: .semibold)).foregroundColor(.white))
+                        .offset(y: 78)
+                    HStack(spacing: 7) { ForEach(0..<3) { i in Circle().fill(i < 2 ? AZ.lime : .clear).overlay(Circle().strokeBorder(AZ.lime)).frame(width: 9, height: 9) } }
+                        .offset(y: 148)
+                    VStack(spacing: 6) {
+                        Text("يومياتي · همّتي · صلة الرحم · الزكاة").font(.system(size: 16, weight: .semibold)).foregroundColor(AZ.gold)
+                        Text("Journal · Quran plan · Umrah box · Zakat").font(.system(size: 14, weight: .medium)).foregroundColor(AZ.muted)
+                    }
+                    .offset(y: 210)
+                }
+                .frame(width: 440, height: 300)
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+        }
+        .frame(width: 1280, height: 640)
+        let r = ImageRenderer(content: view); r.scale = 2
+        if let img = r.nsImage, let d = StoryExport.png(img) {
+            try? d.write(to: dir.appendingPathComponent("AZ-Itqan-\(v)-banner.png")); print("wrote banner")
+        }
+    }
+}
