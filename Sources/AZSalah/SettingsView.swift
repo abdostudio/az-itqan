@@ -505,8 +505,12 @@ struct SettingsView: View {
     }
 
     private var credits: some View {
-        Text(AdhanPlayer.credits).font(AZFont.ui(9.5)).foregroundColor(AZ.muted.opacity(0.8))
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(AdhanPlayer.credits).font(AZFont.ui(9.5)).foregroundColor(AZ.muted.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(tr("معاني القرآن بالإنجليزي: ترجمة مارمادوك بيكثال (١٩٣٠)")).font(AZFont.ui(9.5)).foregroundColor(AZ.muted.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var footer: some View {

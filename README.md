@@ -47,6 +47,8 @@ The app isn't notarized; on first launch use **System Settings → Privacy & Sec
 ## Credits
 Quran text (share cards): [Tanzil Project](https://tanzil.net) — Uthmani text v1.1, CC BY 3.0, used verbatim. Tafsir: التفسير الميسر, King Fahad Quran Complex (via Tanzil).
 
+English Quran meanings: Marmaduke Pickthall, *The Meaning of the Glorious Koran* (1930), public domain (text via Tanzil).
+
 Adhan recordings from Wikimedia Commons: Adhan 1 — public domain; Adhan 2 — Atcovi, CC BY-SA 4.0; Adhan 3 — ejaz215, CC BY 3.0 (trimmed and faded).
 
 © AZ Creative — Abdelrahman Ahmed. All rights reserved.
