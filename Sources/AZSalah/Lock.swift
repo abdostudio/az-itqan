@@ -356,8 +356,13 @@ struct LockView: View {
 
     private func archContent(left: TimeInterval, total: TimeInterval) -> some View {
         ZStack {
-            MihrabArch().fill(LinearGradient(colors: [Color.white.opacity(0.06), Color.white.opacity(0.015)], startPoint: .top, endPoint: .bottom))
-            AccentBorder(shape: ArchInsettable(), width: 1.4)
+            // The arch fades out at the bottom instead of ending on a hard edge.
+            ZStack {
+                MihrabArch().fill(LinearGradient(colors: [Color.white.opacity(0.06), Color.white.opacity(0.015)], startPoint: .top, endPoint: .bottom))
+                AccentBorder(shape: ArchInsettable(), width: 1.4)
+            }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
+                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             VStack(spacing: 14) {
                 Spacer(minLength: 96)
                 ZStack {

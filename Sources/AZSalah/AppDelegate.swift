@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let storyWindow = StoryShareWindowController()
     let journalWindow = JournalWindowController()
     let modeWindow = ModeWindowController()
+    let guideWindow = PrayerGuideWindowController()
     let adhkarWindow = AdhkarWindowController()
     private var ramadanTimer: Timer?
     private var breathWork: DispatchWorkItem?
@@ -158,6 +159,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.onConfirmOwed = { [weak self] in self?.confirmOwed() }
         notch.onLockOwed = { [weak self] in self?.lockOwedNow() }
         notch.onOpenJournal = { [weak self] in self?.journalWindow.show() }
+        engine.onHifz = { [weak self] in
+            self?.whenUnlocked {
+                let l = HifzStore.shared.linesPerDay
+                self?.notch.show(.hifz(trf("وردك النهارده %@ سطر… حفظته؟ «وفي ذلك فليتنافس المتنافسون»", AR.num(l))), for: 30)
+            }
+        }
+        engine.onUmrah = { [weak self] in
+            self?.whenUnlocked {
+                let u = UmrahStore.shared
+                let left = ZakatStore.money(max(0, u.cost - u.saved))
+                self?.notch.show(.umrah(trf("فاضلك %@ للعمرة… حطّيت حاجة في الحصّالة الأسبوع ده؟", left)), for: 30)
+            }
+        }
         engine.onSleep = { [weak self] fajr, hours in
             guard let self, !self.lock.isShowing else { return }
             let t = AR.time(fajr, tz: self.engine.tz, ampm: true)
@@ -559,6 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: tr("أذكار المساء"), action: #selector(openEvening), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr("خطتي لرمضان…"), action: #selector(openRamadan), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr("يومياتي…"), action: #selector(openJournal), keyEquivalent: "").target = self
+        menu.addItem(withTitle: tr("إزاي أصلّي صح؟…"), action: #selector(openGuide), keyEquivalent: "").target = self
         if StoryFeature.onMac {
             menu.addItem(withTitle: tr("شارك ستوري…"), action: #selector(openStory), keyEquivalent: "").target = self
         }
@@ -610,6 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openRamadan() { ramadanWindow.show() }
     @objc private func openStory() { storyWindow.show() }
     @objc private func openJournal() { journalWindow.show() }
+    @objc private func openGuide() { guideWindow.show() }
     @objc private func downloadUpdate() { UpdateChecker.shared.download() }
     @objc private func openMorning() { adhkarWindow.show(.morning) }
     @objc private func openEvening() { adhkarWindow.show(.evening) }

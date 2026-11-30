@@ -58,6 +58,8 @@ final class NotchModel: ObservableObject {
         case owed(Prayer, Date)
         case journal(String)
         case sleep(String)
+        case hifz(String)
+        case umrah(String)
     }
 
     @Published var expanded = false
@@ -66,9 +68,10 @@ final class NotchModel: ObservableObject {
     @Published var section = 0          // 0 = إتقان العبادة, 1 = إتقان العمل
     /// Direction of the last tab change, so the new page slides in from the right side.
     var tabForward = true
+    static let tabOrder = [0, 2, 3, 4, 1]
     func selectTab(_ i: Int) {
         guard i != tab else { return }
-        tabForward = i > tab
+        tabForward = (Self.tabOrder.firstIndex(of: i) ?? 0) > (Self.tabOrder.firstIndex(of: tab) ?? 0)
         withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { tab = i }
     }
 
@@ -1194,6 +1197,13 @@ struct AlertNotch: View {
             FajrSteps(count: 6, mini: true).frame(width: 78, height: 34)
         case .owed:
             OwedPulse()
+        case .hifz, .umrah:
+            ZStack {
+                Circle().fill(AZ.lime.opacity(0.13))
+                Image(systemName: { if case .hifz = alert { return "book.closed.fill" }; return "building.columns.fill" }())
+                    .font(.system(size: 14)).foregroundColor(AZ.lime)
+            }
+            .frame(width: 34, height: 34)
         case .journal:
             ZStack {
                 Circle().fill(AZ.gold.opacity(0.15))
@@ -1268,6 +1278,8 @@ struct AlertNotch: View {
         case .share(let t, _): return t
         case .journal: return tr("يومياتي")
         case .sleep: return tr("نوم الفجر")
+        case .hifz: return tr("وردك من الحفظ")
+        case .umrah: return tr("حصّالة العمرة")
         case .owed(let p, _): return trf("لسه ما صلّيتش %@", p.arabic(friday: engine.isFriday && p == .dhuhr))
         }
     }
@@ -1288,6 +1300,8 @@ struct AlertNotch: View {
         case .share(_, let b): return b
         case .journal(let q): return q
         case .sleep(let t): return t
+        case .hifz(let t): return t
+        case .umrah(let t): return t
         case .owed(_, let end): return trf("الوقت لحد %@… قوم صلّي", AR.time(end, tz: engine.tz, ampm: true))
         case .nafl(_, let m): return m.text
         case .naflCheck(let k): return k == .duha ? tr("لو صلّيتها، سجّلها عشان تبان في تقريرك") : tr("لو قمت، سجّلها عشان تبان في تقريرك")
@@ -1377,6 +1391,18 @@ struct AlertNotch: View {
                 Text(tr("اقرأها")).font(AZFont.ui(11, .semibold)).foregroundColor(AZ.navy)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(AZ.accentGradient))
+            }.buttonStyle(.plain)
+        } else if case .hifz = alert {
+            Button { withAnimation { HifzStore.shared.logToday() }; model.dismissAlert() } label: {
+                Text(tr("حفظته ✓")).font(AZFont.ui(11, .bold)).foregroundColor(AZ.navy)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(AZ.accentGradient))
+            }.buttonStyle(.plain)
+        } else if case .umrah = alert {
+            Button { model.alert = nil; model.tab = 4; model.open() } label: {
+                Text(tr("افتح الحصّالة")).font(AZFont.ui(11, .bold)).foregroundColor(AZ.navy)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing)))
             }.buttonStyle(.plain)
         } else if case .journal = alert {
             Button { model.onOpenJournal?(); model.dismissAlert() } label: {
@@ -1595,7 +1621,9 @@ struct ExpandedNotch: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             HStack(spacing: 2) {
-                ForEach(Array([tr("اليوم"), tr("التقرير"), tr("العطاء"), tr("صلة الرحم"), tr("همّتي")].enumerated()), id: \.offset) { i, title in
+                // Display order: اليوم · العطاء · صلة الرحم · همّتي · التقرير (tab ids stay the same).
+                ForEach(NotchModel.tabOrder, id: \.self) { i in
+                    let title = [tr("اليوم"), tr("التقرير"), tr("العطاء"), tr("صلة الرحم"), tr("همّتي")][i]
                     Button { model.selectTab(i) } label: {
                         Text(title).font(AZFont.ui(11, model.tab == i ? .bold : .medium))
                             .foregroundColor(model.tab == i ? AZ.navy : AZ.muted)

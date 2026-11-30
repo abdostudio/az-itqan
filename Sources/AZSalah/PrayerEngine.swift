@@ -30,6 +30,9 @@ final class PrayerEngine: ObservableObject {
     var onFasting: (([FastingDay]) -> Void)?
     /// Bedtime nudge before Fajr: (fajr time, whole hours of sleep left).
     var onSleep: ((Date, Int) -> Void)?
+    /// Daily memorisation nudge (after Asr) and weekly Umrah-box nudge (Friday after Dhuhr).
+    var onHifz: (() -> Void)?
+    var onUmrah: (() -> Void)?
     var onAdhkar: ((MorningEvening.Kind) -> Void)?
     var onWird: (() -> Void)?
     var onSadaqa: (() -> Void)?
@@ -208,6 +211,16 @@ final class PrayerEngine: ObservableObject {
                     }
                 }
             }
+        }
+
+        // همّتي: memorisation once a day 20 min after Asr (if not done yet); Umrah box on Fridays an hour after Dhuhr.
+        if let asr = today[.asr], now >= asr.addingTimeInterval(20 * 60), let m = today[.maghrib], now < m,
+           HifzStore.shared.hasPlan, !HifzStore.shared.doneToday, mark("hifz") {
+            onHifz?()
+        }
+        if isFriday, let dh = today[.dhuhr], now >= dh.addingTimeInterval(3600), let asr = today[.asr], now < asr,
+           UmrahStore.shared.cost > 0, UmrahStore.shared.saved < UmrahStore.shared.cost, mark("umrah") {
+            onUmrah?()
         }
 
         // Fasting reminder: the evening before, 20 minutes after Maghrib.

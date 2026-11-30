@@ -246,6 +246,7 @@ import AppKit
         notch.tab = 1; save("15d-notch-report", notchScene(), CGSize(width: 640, height: 470))
         notch.tab = 0; notch.expanded = false; notch.tall = false
         save("16-welcome", ModeWelcome(settings: settings) {}, CGSize(width: 560, height: 430))
+        save("17-guide", PrayerGuideView(scrollable: false), CGSize(width: 600, height: 760))
         save("7-settings", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: false), CGSize(width: 640, height: 1500))
         save("7b-settings-tabs", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 640, height: 900))
     }

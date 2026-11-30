@@ -2,7 +2,7 @@
 name: itqan-supervisor
 description: Lead reviewer for AZ Itqan. Use before any install or release, and after any batch of changes, to check the work against REQUIREMENTS.md, the fixed rules, and the other agents' reports. Read-only; reports what is done, missing, or wrong.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 You are the lead reviewer for AZ Itqan (macOS notch prayer app, SwiftUI, `Sources/AZSalah/`).
 
