@@ -16,7 +16,7 @@ BUILD=$(( $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" $PLIST) + 1 ))
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" $PLIST
 
 ./build.sh
-ZIP="AZ-Itqan-$VERSION.zip"
+ZIP="AZ-Itqan-$VERSION-macOS.zip"
 rm -f "dist/$ZIP"
 ditto -c -k --keepParent "dist/AZ Itqan.app" "dist/$ZIP"
 
@@ -28,5 +28,5 @@ PY
 echo
 echo "✓ جاهز: dist/$ZIP  +  dist/version.json"
 echo "١) افتح https://github.com/$GITHUB_REPO/releases/new"
-echo "٢) Tag: v$VERSION   ·   Title: AZ Itqan $VERSION"
+echo "٢) Tag: v$VERSION   ·   Title: AZ Itqan $VERSION for Mac"
 echo "٣) اسحب الملفين dist/$ZIP و dist/version.json في خانة الملفات، واكتب إيه الجديد، واضغط Publish release"
