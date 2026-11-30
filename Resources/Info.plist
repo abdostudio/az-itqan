@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.6.0</string>
 	<key>CFBundleVersion</key>
-	<string>18</string>
+	<string>19</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
@@ -30,5 +30,11 @@
 	<string>عشان نحسب مواعيد الصلاة حسب مكانك بالظبط.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>عشان نحسب مواعيد الصلاة حسب مكانك بالظبط.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/abdostudio/az-itqan/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>dScBDxn1MixjBDWfL45AaaxIx6NL7m11g7PBnBf0BoM=</string>
 </dict>
 </plist>

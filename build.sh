@@ -10,6 +10,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R Resources/adhan "$APP/Contents/Resources/adhan"
 cp -R Resources/fonts "$APP/Contents/Resources/fonts"   # Amiri Quran for the share cards
 cp .build/release/AZSalah "$APP/Contents/MacOS/AZSalah"
+# Sparkle (auto-update framework)
+mkdir -p "$APP/Contents/Frameworks"
+cp -R "$(find .build/artifacts -path '*macos-arm64_x86_64/Sparkle.framework' -maxdepth 6 | head -1)" "$APP/Contents/Frameworks/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Update feed: the latest GitHub release's version.json (see release.sh / release.conf).
 source ./release.conf 2>/dev/null || true

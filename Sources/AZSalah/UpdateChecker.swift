@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Sparkle
 
 /// Checks GitHub Releases once a day for a newer version (`version.json` attached to the latest release).
 /// Feed URL comes from Info.plist `AZUpdateFeed` (set by release.sh); empty = checking is off.
@@ -63,8 +64,17 @@ final class UpdateChecker: ObservableObject {
         }.resume()
     }
 
+    /// Sparkle downloads the signed update, replaces this app in place and relaunches it.
+    /// (Falls back to the browser if Sparkle can't run, e.g. no appcast yet.)
+    private lazy var sparkle = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+
     func download() {
-        if let s = latest?.url, let u = URL(string: s) { NSWorkspace.shared.open(u) }
+        NSApp.activate(ignoringOtherApps: true)
+        if sparkle.updater.canCheckForUpdates {
+            sparkle.checkForUpdates(nil)
+        } else if let s = latest?.url, let u = URL(string: s) {
+            NSWorkspace.shared.open(u)
+        }
     }
 
     static func isNewer(_ a: String, than b: String) -> Bool {
