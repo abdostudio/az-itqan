@@ -51,8 +51,10 @@ struct PrayerGuideView: View {
     /// Card like the reference: the title sits on the border, the tip inside.
     private func card(_ t: PrayerGuide.Tip) -> some View {
         VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: t.icon).font(.system(size: 13)).foregroundColor(AZ.lime)
+            HStack(spacing: 8) {
+                if let i = PrayerGuide.tips.firstIndex(where: { $0.title == t.title }) {
+                    PrayerFigure(motion: PrayerGuide.motions[i]).frame(width: 46, height: 44)
+                }
                 Text(t.tip).font(AZFont.ui(13, .semibold)).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }

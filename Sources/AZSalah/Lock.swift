@@ -61,6 +61,8 @@ final class LockModel: ObservableObject {
     static let pledgeNoteRotator = Rotator(key: "recent.pledgeNote", memory: 3)
     var doneAfter: TimeInterval = 180
     var emergencyHold: Double = 2
+    /// Which «إزاي أصلّي» tip this prayer screen shows (rotates every time).
+    @Published var tipIndex = 0
     var snoozeMinutes = 5
     var snoozeWindowEnd = Date()
     var tz: TimeZone = .current
@@ -132,6 +134,9 @@ final class LockController {
         model.snoozesLeft = snoozesLeft
         model.doneAfter = TimeInterval(settings.effDoneAfterMinutes * 60)
         model.emergencyHold = settings.emergencyHoldSeconds
+        let n = UserDefaults.standard.integer(forKey: "guide.next")
+        UserDefaults.standard.set(n + 1, forKey: "guide.next")
+        model.tipIndex = n % PrayerGuide.motions.count
         model.snoozeMinutes = settings.snoozeMinutes
         model.snoozeWindowEnd = adhanTime.addingTimeInterval(TimeInterval(settings.snoozeWindowMinutes * 60))
         model.tz = tz
@@ -390,6 +395,7 @@ struct LockView: View {
                 }
                 if model.prayer == .fajr { FajrSteps().frame(width: 420, height: 46).padding(.top, 4) }
                 countdown(left: left, total: total).padding(.top, 8)
+                PrayerTipCard(index: model.tipIndex).padding(.top, 6)
                 Spacer(minLength: 24)
             }
             .padding(.horizontal, 44)
@@ -721,5 +727,26 @@ struct MihrabMini: Shape {
         p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + r.height * 0.45), control: CGPoint(x: r.maxX, y: r.minY + r.height * 0.05))
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         return p
+    }
+}
+
+/// Small card under the countdown: one «إزاي أصلّي» tip with its moving figure. Changes every prayer.
+struct PrayerTipCard: View {
+    let index: Int
+    var body: some View {
+        let t = PrayerGuide.tips[index % PrayerGuide.tips.count]
+        HStack(spacing: 10) {
+            PrayerFigure(motion: PrayerGuide.motions[index % PrayerGuide.motions.count]).frame(width: 74, height: 70)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).font(AZFont.ui(11.5, .bold)).foregroundColor(AZ.gold)
+                Text(t.tip).font(AZFont.ui(13, .semibold)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                Text(t.source).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(width: 340)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(hex: 0x3BC79A).opacity(0.4), lineWidth: 1))
     }
 }
