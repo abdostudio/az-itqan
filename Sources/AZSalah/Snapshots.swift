@@ -150,34 +150,34 @@ import AppKit
         lock.endsAt = Date().addingTimeInterval(400); lock.headline = pick.headline; lock.message = pick.msg
         lock.palestine = Palestine.items[1]; lock.snoozesLeft = 2; lock.appear = true
         lock.tz = settings.location.timeZone
-        save("6-lock-screen", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6-lock-screen", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
         do {
             let keep = (lock.prayer, lock.headline, lock.message)
             lock.prayer = .fajr; lock.headline = tr("الصلاة خيرٌ من النوم")
             lock.message = Msg(tr("من صلّى الصبح فهو في ذمّة الله"), tr("رواه مسلم"))
-            save("6f-lock-fajr", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+            save("6f-lock-fajr", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
             (lock.prayer, lock.headline, lock.message) = keep
         }
         lock.showBuddy = true
-        save("6e-lock-buddy", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6e-lock-buddy", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
         lock.showBuddy = false
         lock.snoozeWindowEnd = Date().addingTimeInterval(400)
         lock.snoozesLeft = 1
         lock.snoozeLine = SnoozeMotivation.lines[0]; lock.snoozeHadith = SnoozeMotivation.hadith[0]
         lock.snoozeUnlockAt = Date().addingTimeInterval(6)
         lock.stage = .snooze
-        save("6b-lock-snooze", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6b-lock-snooze", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
         lock.stage = .main
         lock.note = "وقت العصر قرّب يخلص"; lock.allowEmergency = false; lock.snoozesLeft = 0
-        save("6d-lock-last-call", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6d-lock-last-call", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
         lock.note = nil; lock.allowEmergency = true
         lock.stage = .proof
         lock.proofDua = LockModel.proofDuas[0]
         lock.streak = 0
         lock.pledge = LockModel.pledges[0]; lock.pledgeNote = LockModel.pledgeNotes[1]
-        save("6c-lock-proof", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6c-lock-proof", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
         lock.pledge = LockModel.pledges[1]; lock.pledgeNote = LockModel.pledgeNotes[3]
-        save("6c-lock-proof-2", LockView(model: lock, primary: true, scale: 0.9) { _ in }, CGSize(width: 1512, height: 982))
+        save("6c-lock-proof-2", LockView(model: lock, primary: true, scale: LockView.scale(for: 982)) { _ in }, CGSize(width: 1512, height: 982))
 
         let plan = RamadanPlan.shared
         if plan.goals.isEmpty { ["ختم القرآن مرتين", "صلاة التراويح كل يوم", "صدقة يومية لأهل غزة"].forEach { plan.add($0) } }

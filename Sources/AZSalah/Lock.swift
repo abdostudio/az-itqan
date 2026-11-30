@@ -161,7 +161,7 @@ final class LockController {
                 w.backgroundColor = .clear
                 w.hasShadow = false
                 w.isReleasedWhenClosed = false
-                let scale = min(1, max(0.6, (screen.frame.height - 230) / 660))
+                let scale = LockView.scale(for: screen.frame.height)
                 let view = LockView(model: model, primary: i == 0, scale: scale) { [weak self] reason in self?.finish(reason) }
                     .environment(\.layoutDirection, Lang.dir)
                 w.contentView = NSHostingView(rootView: view)
@@ -274,6 +274,11 @@ struct LockView: View {
     var scale: CGFloat = 1
     let onEnd: (LockEnd) -> Void
 
+    /// The arch holds: name, message, countdown and the tip card. Everything under it (buttons, footer)
+    /// needs ~330 pt, so the arch is scaled to whatever is left — no overlap on a 13–14" laptop screen.
+    static let archHeight: CGFloat = 790
+    static func scale(for screenHeight: CGFloat) -> CGFloat { min(1, max(0.55, (screenHeight - 330) / archHeight)) }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
             let now = tl.date
@@ -286,7 +291,7 @@ struct LockView: View {
                     Spacer(minLength: 30)
                     archContent(left: left, total: total)
                         .scaleEffect(scale)
-                        .frame(width: 640 * scale, height: 660 * scale)
+                        .frame(width: 640 * scale, height: LockView.archHeight * scale)
                     Spacer(minLength: 20)
                     if primary { actions(now: now) }
                     Spacer(minLength: 24)
@@ -369,7 +374,7 @@ struct LockView: View {
             .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
                                          .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             VStack(spacing: 14) {
-                Spacer(minLength: 96)
+                Spacer(minLength: 84)
                 ZStack {
                     Circle().fill(AZ.lime.opacity(0.12)).frame(width: 54, height: 54)
                     Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundStyle(AZ.accentGradient)
@@ -400,7 +405,7 @@ struct LockView: View {
             }
             .padding(.horizontal, 44)
         }
-        .frame(width: 640, height: 660)
+        .frame(width: 640, height: LockView.archHeight)
     }
 
     private var ornament: some View {
