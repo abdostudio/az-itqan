@@ -1200,5 +1200,7 @@ enum L10n {
         "«صلّوا كما رأيتموني أصلّي» — رواه البخاري": "“Pray as you have seen me pray” — Bukhari",
         "في تفاصيل بتختلف فيها المذاهب (زي مكان اليدين في القيام)… اسأل أهل العلم في بلدك.": "Some details differ between schools (like where to place the hands) — ask the scholars where you live.",
         "إزاي أصلّي صح؟…": "How to pray well…",
+        "اسحب إتقان على Applications الأول": "Drag AZ Itqan to Applications first",
+        "اسحب أيقونة «AZ Itqan» على فولدر Applications في الشباك، وافتحها من هناك… عشان التحديثات تنزل لوحدها.": "Drag the AZ Itqan icon onto Applications in the window and open it from there, so updates can install themselves.",
     ]
 }

@@ -17,3 +17,4 @@ promo/story/*.png
 windows/**/bin/
 windows/**/obj/
 windows/dist/
+*.dmg

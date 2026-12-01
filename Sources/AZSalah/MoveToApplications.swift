@@ -8,6 +8,31 @@ enum MoveToApplications {
     @MainActor static func offerIfNeeded() {
         guard let here = originalBundleURL() else { return }
         let path = here.standardizedFileURL.path
+        let translocated = Bundle.main.bundleURL.path.contains("/AppTranslocation/")
+
+        // Already in Applications but macOS still runs a hidden read-only copy (updates would fail):
+        // remove the download mark and reopen the real app. Tried at most once an hour (no loops).
+        if translocated && path.hasPrefix("/Applications/") {
+            let last = UserDefaults.standard.double(forKey: "translocation.fixed")
+            guard Date().timeIntervalSince1970 - last > 3600 else { return }
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "translocation.fixed")
+            releaseFromQuarantine(here)
+            relaunch(here)
+            return
+        }
+        // Opened straight from the DMG: ask to drag it to Applications first.
+        if (try? here.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true, path.hasPrefix("/Volumes/") {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = tr("اسحب إتقان على Applications الأول")
+            a.informativeText = tr("اسحب أيقونة «AZ Itqan» على فولدر Applications في الشباك، وافتحها من هناك… عشان التحديثات تنزل لوحدها.")
+            a.addButton(withTitle: tr("تمام"))
+            if let icon = NSApp.applicationIconImage { a.icon = icon }
+            a.runModal()
+            NSWorkspace.shared.open(here.deletingLastPathComponent())
+            NSApp.terminate(nil)
+            return
+        }
         if path.hasPrefix("/Applications/") || path.contains("/.build/") || path.contains("/AZ-Salah/dist/") { return }
         let askedKey = "moveToApps.declined.\(path)"
         if UserDefaults.standard.bool(forKey: askedKey) { return }
@@ -41,10 +66,25 @@ enum MoveToApplications {
         }
         // The old copy goes to the Trash (recoverable), then the app reopens from /Applications.
         try? fm.trashItem(at: src, resultingItemURL: nil)
+        releaseFromQuarantine(dest)
         LockLog.write("moved to /Applications from \(src.path)")
+        relaunch(dest)
+    }
+
+    /// The copied app keeps the "downloaded from the internet" mark, which makes macOS run it from a
+    /// hidden read-only place and blocks updates. The user already approved this app, so drop the mark.
+    private static func releaseFromQuarantine(_ app: URL) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        p.arguments = ["-dr", "com.apple.quarantine", app.path]
+        try? p.run()
+        p.waitUntilExit()
+    }
+
+    @MainActor private static func relaunch(_ app: URL) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        p.arguments = ["-n", dest.path]
+        p.arguments = ["-n", app.path]
         try? p.run()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
     }

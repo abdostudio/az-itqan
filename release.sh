@@ -26,13 +26,17 @@ TMP=$(mktemp -d); cp "dist/$ZIP" "$TMP/"
   --download-url-prefix "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/" -o dist/appcast.xml "$TMP"
 rm -rf "$TMP"
 
-python3 - "$VERSION" "$NOTES" "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$ZIP" > dist/version.json <<'PY'
+# The DMG is what people download (drag to Applications); the zip is only for Sparkle updates.
+./make-dmg.sh "$VERSION"
+DMG="AZ-Itqan-$VERSION.dmg"
+
+python3 - "$VERSION" "$NOTES" "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$DMG" > dist/version.json <<'PY'
 import json, sys
 print(json.dumps({"version": sys.argv[1], "notes": sys.argv[2], "url": sys.argv[3]}, ensure_ascii=False))
 PY
 
 echo
-echo "✓ جاهز: dist/$ZIP  +  dist/version.json"
+echo "✓ جاهز: dist/$DMG  +  dist/$ZIP"
 echo "١) افتح https://github.com/$GITHUB_REPO/releases/new"
 echo "٢) Tag: v$VERSION   ·   Title: AZ Itqan $VERSION for Mac"
-echo "٣) اسحب الـ ٣ ملفات dist/$ZIP و dist/version.json و dist/appcast.xml في خانة الملفات، واكتب إيه الجديد، واضغط Publish release"
+echo "٣) اسحب الـ ٤ ملفات dist/$DMG و dist/$ZIP و dist/version.json و dist/appcast.xml في خانة الملفات، واكتب إيه الجديد، واضغط Publish release"

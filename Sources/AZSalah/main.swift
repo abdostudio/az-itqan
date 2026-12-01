@@ -45,6 +45,13 @@ if let i = CommandLine.arguments.firstIndex(of: "--export"), CommandLine.argumen
     exit(0)
 }
 
+if let i = CommandLine.arguments.firstIndex(of: "--dmg-bg"), CommandLine.arguments.count > i + 2 {
+    _ = NSApplication.shared
+    let scale = CGFloat(Double(CommandLine.arguments[i + 2]) ?? 1)
+    MainActor.assumeIsolated { DMGBackground.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), scale: scale) }
+    exit(0)
+}
+
 if let i = CommandLine.arguments.firstIndex(of: "--story"), CommandLine.arguments.count > i + 1 {
     _ = NSApplication.shared
     MainActor.assumeIsolated { StoryCards.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
