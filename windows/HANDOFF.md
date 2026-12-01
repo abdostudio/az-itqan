@@ -23,14 +23,15 @@ Read this first (Claude on Windows). The owner is Abdelrahman Ahmed (AZ Creative
 3. `dotnet build src\AZItqan.csproj -c Release` → `src\bin\Release\net48\AZ Itqan.exe` — run it directly to test.
 4. Logs/settings: `%APPDATA%\AZ Itqan\`.
 
-## State (2026-11-30)
+## State (2026-12-01)
 - Windows 1.6.0 was built on the Mac (it compiled, prayer times verified to the minute vs the Mac for Cairo/London/Oslo/NY/Jakarta/Casablanca/Istanbul) but **had never run on Windows**. The owner tried it: **many errors** → the Windows files were removed from the GitHub release. Mac 1.6.0 is released and fine — don't touch the Mac release files.
 - First job here: run it, collect every error (screens, logs, crashes), fix them all, then test again with the owner.
 - Known gaps vs Mac: drop-from-notch animation is approximate (no gooey), island on primary screen only, no GPS, no story cards, exe unsigned (SmartScreen warning), jama'ah mini-steps are text only.
 - Riskiest areas: transparent click-through island + DPI (125%/150%) + multi-monitor; lock screen keyboard hook and multi-monitor cover; m4a playback via MediaPlayer; fonts folder next to the exe; the self-update `update.cmd`; IANA→Windows time zones (`Core/TzMap.cs`).
 
 ## Releasing (when it's good)
-- `windows/release-windows.sh <ver> "notes"` (bash; on Windows use Git Bash) → `dist/AZ-Itqan-<ver>-Windows.zip` + `dist/version-windows.json`.
-- Upload both to the **same** GitHub release as the Mac (tag `v<ver>`), next to the Mac files. The app reads `releases/latest/download/version-windows.json`.
-- Always give the owner: upload link, tag, title, files, and an Arabic + English "what's new".
+- Mac latest is **1.6.1** (2026-12-01), tag `v1.6.1`, files: `AZ-Itqan-1.6.1-Mac-Download.dmg`, `AZ-Itqan-1.6.1-update-only.zip`, `version.json`, `appcast.xml`. Never remove or rename these.
+- `windows/release-windows.sh <ver> "notes"` (use Git Bash) → `dist/AZ-Itqan-<ver>-Windows.zip` + `dist/version-windows.json`. Name the download clearly (e.g. `AZ-Itqan-<ver>-Windows-Download.zip`) and update the URL inside `version-windows.json` to match.
+- Add them to the **latest** release (Edit, next to the Mac files). The app reads `releases/latest/download/version-windows.json`, so every later Mac release must carry the Windows files too (or Windows update checks will 404).
+- Test on this PC before publishing. Always give the owner: upload link, tag, title, files, and an Arabic + English "what's new".
 - Never put signing keys, tokens or passwords in the repo.
