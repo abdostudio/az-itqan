@@ -1454,6 +1454,7 @@ struct AlertNotch: View {
 struct ExpandedNotch: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var engine: PrayerEngine
+    @ObservedObject private var updates = UpdateChecker.shared
     @Namespace private var tabNS
 
     var body: some View {
@@ -1464,9 +1465,21 @@ struct ExpandedNotch: View {
                 sectionSwitch
                 Spacer(minLength: model.notchWidth + 10)
                 let h = Hijri.components(engine.now, adjust: engine.settings.hijriAdjust)
-                Text("\(AR.weekday(engine.now, tz: tz)) · \(AR.num(h.day)) \(Hijri.monthNames[max(0, min(11, h.month - 1))])")
-                    .font(AZFont.ui(10.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: max(80, (model.expandedSize.width - model.notchWidth) / 2 - 40), alignment: .trailing)
+                Group {
+                    // An available update takes the date's place, one click away.
+                    if let r = updates.latest {
+                        Button { updates.download() } label: {
+                            Label(trf("حدّث لـ %@", r.version), systemImage: "arrow.down.circle.fill")
+                                .font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.navy).lineLimit(1)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Capsule().fill(AZ.accentGradient))
+                        }.buttonStyle(.plain).help(r.notes)
+                    } else {
+                        Text("\(AR.weekday(engine.now, tz: tz)) · \(AR.num(h.day)) \(Hijri.monthNames[max(0, min(11, h.month - 1))])")
+                            .font(AZFont.ui(10.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+                .frame(maxWidth: max(80, (model.expandedSize.width - model.notchWidth) / 2 - 40), alignment: .trailing)
             }
             .frame(height: model.notchHeight)
             .padding(.horizontal, 22)

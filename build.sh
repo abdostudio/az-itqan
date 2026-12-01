@@ -3,13 +3,18 @@
 set -e
 cd "$(dirname "$0")"
 swift build -c release
+# Intel slice, so one app runs on both Intel and Apple-silicon Macs.
+X86=(-c release --triple x86_64-apple-macosx13.0 --scratch-path .build/x86)
+swift build $X86
+X86_BIN="$(swift build $X86 --show-bin-path)/AZSalah"
 .build/release/AZSalah --make-icon Resources/icon-1024.png
 APP="dist/AZ Itqan.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R Resources/adhan "$APP/Contents/Resources/adhan"
 cp -R Resources/fonts "$APP/Contents/Resources/fonts"   # Amiri Quran for the share cards
-cp .build/release/AZSalah "$APP/Contents/MacOS/AZSalah"
+lipo -create .build/release/AZSalah "$X86_BIN" -output "$APP/Contents/MacOS/AZSalah"
+[[ "$(lipo -archs "$APP/Contents/MacOS/AZSalah")" == "x86_64 arm64" ]] || { echo "!! build is not universal"; exit 1; }
 # Sparkle (auto-update framework)
 mkdir -p "$APP/Contents/Frameworks"
 cp -R "$(find .build/artifacts -path '*macos-arm64_x86_64/Sparkle.framework' -maxdepth 6 | head -1)" "$APP/Contents/Frameworks/"

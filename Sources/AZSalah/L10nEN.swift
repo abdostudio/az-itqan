@@ -101,6 +101,7 @@ enum L10n {
         "يفتح مع تشغيل الماك": "Open at login",
         "مقدرناش نغيّرها: %@": "Couldn't change it: %@",
         "النسخة %@": "Version %@",
+        "حدّث لـ %@": "Update to %@",
         "حمّل التحديث": "Download update",
         "شيّك على التحديثات": "Check for updates",
         "ميعاد زكاتك (هجري)": "Your zakat date (Hijri)",

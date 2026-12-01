@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let settings = AppSettings.shared
@@ -12,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pending: (prayer: Prayer, time: Date)?
     private var snoozesUsed: [Prayer: Int] = [:]
     private var meetingTimer: Timer?
+    private var updateObserver: AnyCancellable?
     private var displayObserver: Any?
     private var ambientObserver: Any?
     private var floatObserver: Any?
@@ -99,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         engine.start()
         UpdateChecker.shared.start()
+        enableOpenAtLoginByDefault()
         let rt = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in self?.checkRamadan(); self?.checkZakat() }
         RunLoop.main.add(rt, forMode: .common)
         ramadanTimer = rt
@@ -113,6 +116,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !UserDefaults.standard.bool(forKey: "onboarded") {
             UserDefaults.standard.set(true, forKey: "onboarded")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.settingsWindow.show() }
+        }
+    }
+
+    /// "Open at login" is on by default: registered once, only for the installed copy.
+    /// Turning it off afterwards (here or in System Settings) is respected.
+    private func enableOpenAtLoginByDefault() {
+        let key = "loginDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key), Bundle.main.bundlePath.hasPrefix("/Applications/") else { return }
+        do {
+            if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
+            UserDefaults.standard.set(true, forKey: key)
+        } catch {
+            LockLog.write("open at login: \(error.localizedDescription)")
         }
     }
 
@@ -548,10 +564,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+        // The menu bar icon turns into a download arrow while an update is waiting.
+        updateObserver = UpdateChecker.shared.$latest.map { $0 != nil }.removeDuplicates()
+            .receive(on: RunLoop.main).sink { [weak self] waiting in
+                let img = NSImage(systemSymbolName: waiting ? "arrow.down.circle.fill" : "moon.stars", accessibilityDescription: "AZ Itqan")
+                img?.isTemplate = true
+                self?.statusItem?.button?.image = img
+            }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if let r = UpdateChecker.shared.latest {
+            let u = NSMenuItem(title: trf("حمّل التحديث %@…", r.version), action: #selector(downloadUpdate), keyEquivalent: "u")
+            u.target = self
+            u.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            menu.addItem(u)
+            menu.addItem(.separator())
+        }
         let n = engine.next
         let head = NSMenuItem(title: trf("%@ بعد %@", n.prayer.arabic(friday: engine.isFriday), AR.countdown(n.time.timeIntervalSinceNow)), action: nil, keyEquivalent: "")
         head.isEnabled = false
@@ -576,9 +606,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: tr("إزاي أصلّي صح؟…"), action: #selector(openGuide), keyEquivalent: "").target = self
         if StoryFeature.onMac {
             menu.addItem(withTitle: tr("شارك ستوري…"), action: #selector(openStory), keyEquivalent: "").target = self
-        }
-        if let r = UpdateChecker.shared.latest {
-            menu.addItem(withTitle: trf("حمّل التحديث %@…", r.version), action: #selector(downloadUpdate), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: tr("الإعدادات…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: tr("جرّب شاشة الصلاة"), action: #selector(testLockAction), keyEquivalent: "").target = self

@@ -91,6 +91,9 @@ import AppKit
         notch.ambient = nil
         notch.expanded = true; notch.tall = true
         save("2-notch-expanded", notchScene(), CGSize(width: 640, height: 470))
+        UpdateChecker.shared.preview(.init(version: "1.6.2", notes: "", url: ""))
+        save("2c-notch-expanded-update", notchScene(), CGSize(width: 640, height: 470))
+        UpdateChecker.shared.preview(nil)
         AdhkarSession.shared.start(.morning)
         AdhkarSession.shared.counts = [0: 1, 1: 3]
         AdhkarSession.shared.index = 2
