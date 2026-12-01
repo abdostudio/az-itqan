@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 VERSION="$1"; APP="dist/AZ Itqan.app"; VOL="AZ Itqan"
-OUT="dist/AZ-Itqan-$VERSION.dmg"
+OUT="dist/AZ-Itqan-$VERSION-Mac-Download.dmg"
 TMP=$(mktemp -d); STAGE="$TMP/stage"; mkdir -p "$STAGE/.background"
 ditto "$APP" "$STAGE/AZ Itqan.app"
 ln -s /Applications "$STAGE/Applications"

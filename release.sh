@@ -16,7 +16,7 @@ BUILD=$(( $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" $PLIST) + 1 ))
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" $PLIST
 
 ./build.sh
-ZIP="AZ-Itqan-$VERSION-macOS.zip"
+ZIP="AZ-Itqan-$VERSION-update-only.zip"
 rm -f "dist/$ZIP"
 ditto -c -k --keepParent "dist/AZ Itqan.app" "dist/$ZIP"
 
@@ -28,7 +28,7 @@ rm -rf "$TMP"
 
 # The DMG is what people download (drag to Applications); the zip is only for Sparkle updates.
 ./make-dmg.sh "$VERSION"
-DMG="AZ-Itqan-$VERSION.dmg"
+DMG="AZ-Itqan-$VERSION-Mac-Download.dmg"
 
 python3 - "$VERSION" "$NOTES" "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$DMG" > dist/version.json <<'PY'
 import json, sys
