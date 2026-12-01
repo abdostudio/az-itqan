@@ -25,7 +25,7 @@ namespace AZItqan
             g.Children.Add(left);
             var fe = control as FrameworkElement; if (fe != null) { fe.VerticalAlignment = VerticalAlignment.Center; }
             Grid.SetColumn(control, 1); g.Children.Add(control);
-            return new Border { Child = g, Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 5), CornerRadius = new CornerRadius(12), Background = AZ.Softer, BorderBrush = AZ.Line, BorderThickness = new Thickness(0.7) };
+            return new Border { Child = g, Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 5), CornerRadius = new CornerRadius(UI.R), Background = AZ.Softer, BorderBrush = AZ.Line, BorderThickness = new Thickness(0.7) };
         }
         public static StackPanel Stepper(int value, int min, int max, int step, Func<int, string> fmt, Action<int> set)
         {
@@ -60,17 +60,17 @@ namespace AZItqan
         public SettingsWindow(PrayerEngine e, Action testLock, Action<string> restart)
         {
             engine = e; this.testLock = testLock; this.restart = restart;
-            Title = L.tr("الإعدادات") + " — AZ Itqan"; Width = 600; Height = 740; MinHeight = 520; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
+            Title = L.tr("الإعدادات") + " — AZ Itqan"; Width = 600; Height = 740; MaxHeight = SystemParameters.WorkArea.Height - 8; MaxWidth = SystemParameters.WorkArea.Width - 8; MinHeight = 420; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             var root = new Grid { Margin = new Thickness(20, 16, 14, 16) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
-            var bar = new Border { CornerRadius = new CornerRadius(18), Background = AZ.Soft, Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 12) };
+            var bar = new Border { CornerRadius = new CornerRadius(UI.R), Background = AZ.Soft, Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 12) };
             var row = new UniformGrid { Rows = 1 };
             string[] names = { "الأساسي", "التذكير", "العطاء", "متقدم" };
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                var b = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(0, 7, 0, 7), Cursor = Cursors.Hand, Child = UI.Text(L.tr(names[i]), 13, Brushes.White, true, TextWrapping.NoWrap) };
+                var b = new Border { CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(0, 7, 0, 7), Cursor = Cursors.Hand, Child = UI.Text(L.tr(names[i]), 13, Brushes.White, true, TextWrapping.NoWrap) };
                 ((TextBlock)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
                 b.MouseLeftButtonUp += (a, c) => Select(idx); tabs.Add(b); row.Children.Add(b);
             }
@@ -115,7 +115,7 @@ namespace AZItqan
                 if (search.Text.Trim().Length == 0) return;
                 foreach (var c in Cities.Search(search.Text).Take(8))
                 {
-                    var cc = c; var it = new Border { Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 3), Child = UI.Text(cc.Display + " — " + cc.CountryDisplay, 12.5, Brushes.White) };
+                    var cc = c; var it = new Border { Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(UI.R), Cursor = Cursors.Hand, Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 3), Child = UI.Text(cc.Display + " — " + cc.CountryDisplay, 12.5, Brushes.White) };
                     it.MouseEnter += (x, y) => it.Background = AZ.Soft; it.MouseLeave += (x, y) => it.Background = AZ.Softer;
                     it.MouseLeftButtonUp += (x, y) => { s.CityId = cc.Id; s.MethodId = cc.Method; s.LocationConfirmed = true; Select(0); };
                     results.Children.Add(it);
@@ -148,7 +148,7 @@ namespace AZItqan
                 var pp = pr; var b = new PillButton(pr.Arabic(), s.LockPrayers.Contains(pr.Key()), AZ.Lime, 11.5);
                 b.Click += () => { s.ToggleLock(pp, !s.LockPrayers.Contains(pp.Key())); Select(0); }; pw.Children.Add(b);
             }
-            var pwr = new Border { Child = pw, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(12), Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 5) }; p.Children.Add(pwr);
+            var pwr = new Border { Child = pw, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(UI.R), Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 5) }; p.Children.Add(pwr);
             p.Children.Add(W.Row(L.tr("زرار «صلّيت» يظهر بعد"), W.Stepper(s.DoneAfterMinutes, 0, 15, 1, W.Min(), v => s.DoneAfterMinutes = v)));
             p.Children.Add(W.Row(L.tr("عدد مرات التأجيل في الصلاة"), W.Stepper(s.MaxSnoozes, 0, 2, 1, W.Plain(), v => s.MaxSnoozes = v)));
             p.Children.Add(W.Row(L.tr("مدة التأجيل"), W.Stepper(s.SnoozeMinutes, 1, 15, 1, W.Min(), v => s.SnoozeMinutes = v)));
@@ -253,7 +253,7 @@ namespace AZItqan
     {
         public JournalWindow()
         {
-            Title = L.tr("يومياتي") + " — AZ Itqan"; Width = 560; Height = 740; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
+            Title = L.tr("يومياتي") + " — AZ Itqan"; Width = 560; Height = 740; MaxHeight = SystemParameters.WorkArea.Height - 8; MaxWidth = SystemParameters.WorkArea.Width - 8; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             Closing += (a, c) => { c.Cancel = true; Hide(); };
         }
@@ -313,80 +313,12 @@ namespace AZItqan
         }
     }
 
-    // =========================================================================== Adhkar reader
-    public sealed class AdhkarWindow : Window
-    {
-        MorningEvening.Kind kind; readonly StackPanel list = new StackPanel(); readonly TextBlock progressText = UI.Text("", 12, AZ.Muted); LiveBar bar = new LiveBar(AZ.AccentGradient, 6);
-        List<int> remaining; List<Border> cards = new List<Border>(); List<DhikrItem> items; ScrollViewer sv; PillButton finish;
-        public event Action Finished;
-        public AdhkarWindow()
-        {
-            Width = 640; Height = 780; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            SourceInitialized += (a, b) => Native.DarkTitleBar(this);
-            Closing += (a, c) => { c.Cancel = true; Hide(); };
-        }
-        public void ShowKind(MorningEvening.Kind k)
-        {
-            kind = k; Title = MorningEvening.Title(k) + " — AZ Itqan"; Build();
-            if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
-        }
-        void Build()
-        {
-            items = MorningEvening.List(kind); remaining = items.Select(i => i.Count).ToList(); cards.Clear(); list.Children.Clear();
-            var root = new Grid { Margin = new Thickness(20, 16, 14, 16) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var head = new StackPanel { Margin = new Thickness(0, 0, 6, 10) };
-            var seg = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            foreach (var k in new[] { MorningEvening.Kind.Morning, MorningEvening.Kind.Evening })
-            { var kk = k; var b = new PillButton(MorningEvening.Title(kk), kk == kind, kk == MorningEvening.Kind.Morning ? AZ.Gold : AZ.B(0x9BA6FF), 12.5); b.Click += () => ShowKind(kk); seg.Children.Add(b); }
-            head.Children.Add(seg); head.Children.Add(bar); head.Children.Add(progressText); progressText.Margin = new Thickness(0, 6, 0, 0);
-            root.Children.Add(head);
-            for (int i = 0; i < items.Count; i++) list.Children.Add(MakeCard(i));
-            sv = UI.Scroll(list); sv.Padding = new Thickness(0, 0, 8, 0); Grid.SetRow(sv, 1); root.Children.Add(sv);
-            finish = new PillButton(L.tr("تقبّل الله") + " 🤍", true, null, 15); finish.Padding = new Thickness(40, 11, 40, 11); finish.HorizontalAlignment = HorizontalAlignment.Center; finish.Margin = new Thickness(0, 12, 0, 0);
-            finish.Click += () => { MorningEvening.MarkDone(kind); var f = Finished; if (f != null) f(); Hide(); };
-            Grid.SetRow(finish, 2); root.Children.Add(finish);
-            Content = root; UpdateProgress();
-        }
-        Border MakeCard(int i)
-        {
-            var it = items[i]; var sp = new StackPanel();
-            if (it.Note != null) sp.Children.Add(UI.Text(it.Note, 12, AZ.Gold, true));
-            var t = UI.Text(it.Text, 23, Brushes.White, false, TextWrapping.Wrap, AZ.Quran); t.Margin = new Thickness(0, 4, 0, 6); t.LineHeight = 40; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; sp.Children.Add(t);
-            var count = UI.Text("", 18, AZ.Lime, true, TextWrapping.NoWrap); count.HorizontalAlignment = HorizontalAlignment.Left; count.Name = "cnt"; sp.Children.Add(count);
-            var card = new Border { Child = sp, Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 0, 0, 10), CornerRadius = new CornerRadius(16), Background = AZ.CardGradient, BorderBrush = AZ.Line, BorderThickness = new Thickness(0.8), Cursor = Cursors.Hand };
-            card.Tag = count; card.MouseLeftButtonUp += (a, b) => Tap(i);
-            cards.Add(card); RefreshCard(i); return card;
-        }
-        void RefreshCard(int i)
-        {
-            var c = cards[i]; var count = (TextBlock)c.Tag; int left = remaining[i], total = items[i].Count;
-            if (left <= 0) { count.Text = "✓"; c.Opacity = 0.45; c.BorderBrush = UI.Tint(AZ.Lime, 0.6); }
-            else { count.Text = total > 1 ? AR.Num(left) + " / " + AR.Num(total) : L.tr("مرة واحدة") + "  👆"; c.Opacity = 1; c.BorderBrush = AZ.Line; }
-        }
-        void Tap(int i)
-        {
-            if (remaining[i] <= 0) return;
-            remaining[i]--; RefreshCard(i); UpdateProgress();
-            if (remaining[i] == 0)
-            {
-                int n = remaining.FindIndex(i + 1 < remaining.Count ? i + 1 : 0, r => r > 0);
-                if (n >= 0) cards[n].BringIntoView();
-            }
-        }
-        void UpdateProgress()
-        {
-            int total = items.Sum(x => x.Count), done = total - remaining.Sum(); bar.Set(total == 0 ? 0 : done / (double)total);
-            progressText.Text = L.trf("%@ من %@", AR.Num(done), AR.Num(total)) + "  ·  " + L.tr("اضغط على الذكر عشان تعدّه");
-        }
-    }
-
     // =========================================================================== Guide
     public sealed class GuideWindow : Window
     {
         public GuideWindow()
         {
-            Title = L.tr("إزاي أصلّي صح؟") + " — AZ Itqan"; Width = 780; Height = 800; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
+            Title = L.tr("إزاي أصلّي صح؟") + " — AZ Itqan"; Width = 780; Height = 800; MaxHeight = SystemParameters.WorkArea.Height - 8; MaxWidth = SystemParameters.WorkArea.Width - 8; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             Closing += (a, c) => { c.Cancel = true; Hide(); Content = null; };   // dropping the content stops the figure animations
         }
@@ -419,7 +351,7 @@ namespace AZItqan
     {
         public RamadanWindow()
         {
-            Title = L.tr("خطة رمضان") + " — AZ Itqan"; Width = 520; Height = 700; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
+            Title = L.tr("خطة رمضان") + " — AZ Itqan"; Width = 520; Height = 700; MaxHeight = SystemParameters.WorkArea.Height - 8; MaxWidth = SystemParameters.WorkArea.Width - 8; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             Closing += (a, c) => { c.Cancel = true; Hide(); };
         }

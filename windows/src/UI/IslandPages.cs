@@ -12,7 +12,7 @@ namespace AZItqan
 {
     public class PageCtx
     {
-        public PrayerEngine Engine; public IslandActions Actions; public List<Action> Tickers; public Action Rebuild; public Action<Alert> Show;
+        public Action<MorningEvening.Kind> OpenReader; public string OwedText; public PrayerEngine Engine; public IslandActions Actions; public List<Action> Tickers; public Action Rebuild; public Action<Alert> Show;
     }
 
     /// <summary>A progress bar whose fill is set from code (cheap to update every second).</summary>
@@ -32,7 +32,7 @@ namespace AZItqan
     }
 
     /// <summary>The five pages of the open island.</summary>
-    public static class Pages
+    public static partial class Pages
     {
         public static UIElement Build(int tab, PageCtx c)
         {
@@ -50,7 +50,7 @@ namespace AZItqan
         public static Border InfoCard(string icon, string title, string text, string source, Brush tint, params UIElement[] buttons)
         {
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = UI.Tint(tint, 0.15), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 11, 0),
                 Child = new TextBlock { Text = icon, FontFamily = AZ.Emoji, FontSize = 16, Foreground = tint, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             g.Children.Add(ic);
@@ -60,9 +60,9 @@ namespace AZItqan
             if (!string.IsNullOrEmpty(source)) { var s = UI.Text(source, 10.5, AZ.Muted); s.Margin = new Thickness(0, 2, 0, 0); col.Children.Add(s); }
             if (buttons.Length > 0)
             {
-                var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 foreach (var b in buttons) row.Children.Add(b);
-                col.Children.Add(row);
+                Grid.SetColumn(row, 2); g.Children.Add(row);
             }
             g.Children.Add(col);
             var card = UI.Card(g, 14, new Thickness(12, 10, 12, 10)); card.Margin = new Thickness(0, 0, 0, 8);
@@ -81,102 +81,6 @@ namespace AZItqan
         }
         static TextBlock Muted(string s, double size = 11.5) { var t = UI.Text(s, size, AZ.Muted); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(3, 0, 3, 0); return t; }
 
-        // ---------- today ----------
-        static UIElement Today(PageCtx c)
-        {
-            var e = c.Engine; var stack = new StackPanel();
-            // hero: countdown + progress
-            var next = e.Next; var heroName = UI.Text("", 13, AZ.Muted); var clock = UI.Text("", 34, AZ.Lime, true, TextWrapping.NoWrap);
-            clock.FlowDirection = FlowDirection.LeftToRight;
-            var bar = new LiveBar(AZ.Lime, 6);
-            var sub = UI.Text("", 11, AZ.Muted);
-            Action refresh = () =>
-            {
-                var n = e.Next; double secs = Math.Max(0, (n.Item2 - e.Now).TotalSeconds);
-                heroName.Text = L.trf("%@ بعد", n.Item1.Arabic(e.IsFriday && n.Item1 == Prayer.Dhuhr));
-                int s = (int)secs; clock.Text = AR.Digits(string.Format("{0}:{1:00}:{2:00}", s / 3600, s % 3600 / 60, s % 60));
-                bar.Set(e.Progress, AZ.FuelBrush(1 - e.Progress));
-                sub.Text = L.trf("الأذان %@", AR.Time(n.Item2, e.Tz, true));
-            };
-            refresh(); c.Tickers.Add(refresh);
-            var hero = new Grid { Margin = new Thickness(2, 0, 2, 10) };
-            hero.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); hero.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var top = new Grid(); top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var left = UI.VStack(heroName, clock);
-            top.Children.Add(left); sub.VerticalAlignment = VerticalAlignment.Bottom; sub.Margin = new Thickness(0, 0, 0, 8); Grid.SetColumn(sub, 1); top.Children.Add(sub);
-            hero.Children.Add(top); bar.Margin = new Thickness(0, 6, 0, 0); Grid.SetRow(bar, 1); hero.Children.Add(bar);
-            stack.Children.Add(hero);
-
-            // six prayer cards (next highlighted)
-            var grid = new UniformGrid { Columns = 6, Margin = new Thickness(0, 0, 0, 8) };
-            var prayed = PrayerLog.Prayed(e.LocalNow);
-            foreach (var p in Prayers.All)
-            {
-                bool isNext = p == next.Item1 && p != Prayer.Sunrise; bool past = e.Today.ContainsKey(p) && e.Today[p] <= e.Now;
-                var name = UI.Text(p.Arabic(e.IsFriday && p == Prayer.Dhuhr), 12, isNext ? AZ.Lime : Brushes.White, true, TextWrapping.NoWrap); name.HorizontalAlignment = HorizontalAlignment.Center;
-                var time = UI.Text(e.Today.ContainsKey(p) ? AR.Time(e.Today[p], e.Tz) : "—", 12.5, isNext ? Brushes.White : AZ.Muted, false, TextWrapping.NoWrap); time.HorizontalAlignment = HorizontalAlignment.Center;
-                var mark = UI.Text(p != Prayer.Sunrise && prayed.Contains(p) ? "✓" : " ", 11, AZ.Lime, true, TextWrapping.NoWrap); mark.HorizontalAlignment = HorizontalAlignment.Center;
-                var card = new Border { Child = UI.VStack(name, time, mark), CornerRadius = new CornerRadius(13), Padding = new Thickness(2, 9, 2, 6), Margin = new Thickness(2.5, 0, 2.5, 0),
-                    Background = isNext ? UI.Tint(AZ.Lime, 0.12) : (Brush)AZ.CardGradient, BorderBrush = isNext ? AZ.Lime : AZ.Line, BorderThickness = new Thickness(isNext ? 1.2 : 0.8), Opacity = past && !isNext ? 0.72 : 1 };
-                grid.Children.Add(card);
-            }
-            stack.Children.Add(grid);
-
-            // fasting chip
-            var fs = Fasting.Status(e.LocalNow, e.Adjust);
-            if (fs != null)
-            {
-                string dots = fs.Dots > 0 ? "  " + string.Concat(Enumerable.Range(0, fs.Dots).Select(i => i < fs.Filled ? "●" : "○")) : "";
-                var chip = new Border { Child = UI.Text("🌙  " + fs.Text + dots, 11.5, AZ.Gold, true), Background = UI.Tint(AZ.Gold, 0.10), BorderBrush = UI.Tint(AZ.Gold, 0.4), BorderThickness = new Thickness(0.8),
-                    CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
-                ((TextBlock)chip.Child).FontFamily = AZ.Emoji;
-                stack.Children.Add(chip);
-            }
-
-            // Ramadan
-            var s0 = AppSettings.I;
-            if (e.RamadanDay.HasValue || (e.RamadanDays >= 1 && e.RamadanDays <= 120))
-            {
-                string t = e.RamadanDay.HasValue ? L.trf("رمضان كريم · اليوم %@ من رمضان", AR.Num(e.RamadanDay.Value)) : L.trf("رمضان بعد %@ يوم إن شاء الله", AR.Num(e.RamadanDays));
-                int goals = RamadanPlan.Goals().Count;
-                stack.Children.Add(InfoCard("🌙", L.tr("رمضان"), t, goals == 0 ? L.tr("اكتب خطتك من دلوقتي") : L.trf("عندك %@ أهداف مكتوبة", AR.Num(goals)), AZ.Gold,
-                    Pill(L.tr("خطتي لرمضان"), () => { if (c.Actions.OpenRamadan != null) c.Actions.OpenRamadan(); }, false, AZ.Gold)));
-            }
-            // Palestine
-            var pal = MessagePicker.PalestineR.Pick(Content.PalestineItems);
-            stack.Children.Add(InfoCard("🕊", L.tr("فلسطين في القلب"), pal.Text, pal.Source, AZ.Green));
-            // wird
-            if (s0.WirdEnabled)
-            {
-                QuranWird.Refresh();
-                int pages = s0.WirdPages, from = QuranWird.Page, to = QuranWird.RangeTo(pages);
-                string line = QuranWird.DoneToday ? L.tr("قرأت وردك النهارده ✓ تقبّل الله") : L.trf("%@ صفحات · من صفحة %@ لـ %@", AR.Num(pages), AR.Num(from), AR.Num(to));
-                var card = InfoCard("📖", L.tr("وردك اليومي من القرآن"), line,
-                    L.trf("سلسلة %@ يوم · ختمات %@", AR.Num(QuranWird.Streak), AR.Num(QuranWird.Khatmas)), AZ.Lime);
-                var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                row.Children.Add(Pill(L.tr("افتح المصحف"), () => OpenUrl(QuranWird.MushafUrl)));
-                if (!QuranWird.DoneToday) row.Children.Add(Pill(L.tr("قرأت وردي ✓"), () => { QuranWird.MarkRead(pages); c.Rebuild(); }, true));
-                ((StackPanel)((Grid)card.Child).Children[1]).Children.Add(row);
-                stack.Children.Add(card);
-            }
-            // adhkar
-            var cur = MorningEvening.Current(e);
-            var mrow = new WrapPanel();
-            foreach (var k in new[] { MorningEvening.Kind.Morning, MorningEvening.Kind.Evening })
-            {
-                var kk = k; bool done = MorningEvening.IsDone(kk);
-                mrow.Children.Add(Pill(MorningEvening.Title(kk) + (done ? " ✓" : ""), () => { if (c.Actions.OpenAdhkar != null) c.Actions.OpenAdhkar(kk); }, cur == kk && !done, kk == MorningEvening.Kind.Morning ? AZ.Gold : AZ.B(0x9BA6FF)));
-            }
-            stack.Children.Add(InfoCard(cur == MorningEvening.Kind.Evening ? "🌇" : "🌅", L.tr("الأذكار"), cur.HasValue ? MorningEvening.Rot.Pick(MorningEvening.Motivation[cur.Value]).Text : L.tr("أذكار الصباح بعد الفجر… والمساء بعد العصر"), null, AZ.Gold, mrow));
-            // journal
-            bool wrote = Journal.WroteToday;
-            stack.Children.Add(InfoCard("📓", L.tr("يومياتي"), wrote ? L.tr("كتبت يومياتك النهارده ✓") : L.tr("إيه الآية اللي لمستك؟ دعيت بإيه؟"),
-                L.trf("%@/٧ أيام الأسبوع ده", AR.Num(Journal.DaysWrittenThisWeek)), AZ.Gold,
-                Pill(L.tr("افتح يومياتي"), () => { if (c.Actions.OpenJournal != null) c.Actions.OpenJournal(); }, !wrote, AZ.Gold),
-                Pill(L.tr("إزاي أصلّي صح؟"), () => { if (c.Actions.OpenGuide != null) c.Actions.OpenGuide(); }, false, AZ.Blue)));
-            return stack;
-        }
-
         // ---------- giving ----------
         static UIElement Giving(PageCtx c)
         {
@@ -184,11 +88,11 @@ namespace AZItqan
             // sadaqa
             bool gave = SadaqaLog.Gave(); var m = SadaqaLog.Rot.Pick(SadaqaLog.Motivation);
             var sadaqa = InfoCard("🤲", gave ? L.tr("طلّعت صدقة النهارده ✓ تقبّل الله") : L.tr("صدقة النهارده"), m.Text, m.Source, AZ.Gold);
-            var srow = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var srow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             if (!gave) srow.Children.Add(Pill(L.tr("طلّعت ✓"), () => { SadaqaLog.MarkGiven(); c.Rebuild(); }, true, AZ.Gold));
             srow.Children.Add(Pill(L.tr("صدقة من غير فلوس"), () => { var f = SadaqaLog.FreeRot.Pick(SadaqaLog.FreeIdeas); c.Show(new Alert { Kind = "free", Icon = "🤲", Tint = AZ.Gold, Title = L.tr("صدقة من غير فلوس"), Text = f.Text, Source = f.Source, Seconds = 9 }); }, false, AZ.Gold));
             srow.Children.Add(Muted(L.trf("%@/٧ أيام", AR.Num(SadaqaLog.Count(7)))));
-            ((StackPanel)((Grid)sadaqa.Child).Children[1]).Children.Add(srow);
+            Grid.SetColumn(srow, 2); ((Grid)sadaqa.Child).Children.Add(srow);
             stack.Children.Add(sadaqa);
 
             // zakat
@@ -342,9 +246,9 @@ namespace AZItqan
                 small.Text = L.trf("معاك %@٪ من المبلغ · باقي %@ %@", AR.Num((int)(Umrah.Progress * 100)), AR.Money(Math.Max(0, Umrah.Cost - Umrah.Saved)), Zakat.Currency);
             };
             var us = new WrapPanel { Margin = new Thickness(0, 8, 0, 6) };
-            us.Children.Add(Muted(L.tr("العمرة هتكلّف"))); us.Children.Add(MoneyBox(() => Umrah.Cost, v => Umrah.Cost = v, recalc, 80));
-            us.Children.Add(Muted(L.tr("ومعايا"))); us.Children.Add(MoneyBox(() => Umrah.Saved, v => Umrah.Saved = v, recalc, 80));
-            us.Children.Add(Muted(L.tr("وهحوّش كل شهر"))); us.Children.Add(MoneyBox(() => Umrah.Monthly, v => Umrah.Monthly = v, recalc, 80));
+            us.Children.Add(Muted(L.tr("العمرة هتكلّف"))); us.Children.Add(MoneyBox(() => Umrah.Cost, v => Umrah.Cost = v, recalc, 46));
+            us.Children.Add(Muted(L.tr("ومعايا"))); us.Children.Add(MoneyBox(() => Umrah.Saved, v => Umrah.Saved = v, recalc, 46));
+            us.Children.Add(Muted(L.tr("وهحوّش كل شهر"))); us.Children.Add(MoneyBox(() => Umrah.Monthly, v => Umrah.Monthly = v, recalc, 46));
             uv.Children.Add(us); uv.Children.Add(result); ubar.Margin = new Thickness(0, 8, 0, 4); uv.Children.Add(ubar); uv.Children.Add(small);
             var addBtn = new PillButton(L.tr("حوّشت مبلغ الشهر"), true, AZ.Gold); addBtn.HorizontalAlignment = HorizontalAlignment.Left; addBtn.Margin = new Thickness(0, 8, 0, 0);
             addBtn.Click += () => { Umrah.Saved += Umrah.Monthly; c.Rebuild(); };
@@ -399,7 +303,7 @@ namespace AZItqan
             for (int d = 1; d <= dim; d++)
             {
                 var date = new DateTime(today.Year, today.Month, d); int n = date > today ? -1 : PrayerLog.Prayed(date).Count;
-                var cell = new Border { Height = 24, CornerRadius = new CornerRadius(6), Margin = new Thickness(2),
+                var cell = new Border { Height = 24, CornerRadius = new CornerRadius(UI.R), Margin = new Thickness(2),
                     Background = n < 0 ? AZ.Softer : n == 0 ? AZ.Soft : UI.Tint(AZ.Lime, 0.18 + 0.82 * n / 5.0),
                     BorderBrush = date == today ? AZ.Lime : Brushes.Transparent, BorderThickness = new Thickness(1),
                     Child = new TextBlock { Text = AR.Num(d), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = n >= 3 ? AZ.Navy : AZ.Muted, FontFamily = AZ.Ui } };

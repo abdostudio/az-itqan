@@ -83,6 +83,10 @@ namespace AZItqan
             var c = s.Color; var n = new SolidColorBrush(Color.FromArgb((byte)(alpha * 255), c.R, c.G, c.B)); n.Freeze(); return n;
         }
 
+        /// <summary>The one corner radius used by every button, chip, field and card.</summary>
+        public const double R = 8;
+        public static Border Round(Border b) { b.CornerRadius = new CornerRadius(R); return b; }
+
         public static StackPanel VStack(params UIElement[] kids)
         { var p = new StackPanel(); foreach (var k in kids) p.Children.Add(k); return p; }
         public static StackPanel HStack(params UIElement[] kids)
@@ -126,6 +130,7 @@ namespace AZItqan
 
         public static Window DarkWindow(string title, double w, double h, bool resizable = false)
         {
+            w = Math.Min(w, SystemParameters.WorkArea.Width - 16); h = Math.Min(h, SystemParameters.WorkArea.Height - 16);
             var win = new Window
             {
                 Title = title, Width = w, Height = h, Background = AZ.DeepGradient, FlowDirection = Lang.Dir, FontFamily = AZ.Ui,
@@ -149,7 +154,7 @@ namespace AZItqan
             if (numeric) tb.FlowDirection = FlowDirection.LeftToRight;
             if (!double.IsNaN(width)) tb.Width = width;
             box = tb;
-            var b = new Border { Child = tb, CornerRadius = new CornerRadius(8), Background = B(0.09), Padding = new Thickness(9, 5, 9, 5), BorderBrush = AZ.Line, BorderThickness = new Thickness(0.8) };
+            var b = new Border { Child = tb, CornerRadius = new CornerRadius(UI.R), Background = B(0.09), Padding = new Thickness(9, 5, 9, 5), BorderBrush = AZ.Line, BorderThickness = new Thickness(0.8) };
             tb.GotKeyboardFocus += (s, e) => b.BorderBrush = AZ.Lime;
             tb.LostKeyboardFocus += (s, e) => b.BorderBrush = AZ.Line;
             if (hint != null) tb.ToolTip = hint;
@@ -196,7 +201,7 @@ namespace AZItqan
     {
         static Style bar;
         const string Xaml = @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>
-  <Setter Property='Width' Value='6'/><Setter Property='Background' Value='Transparent'/>
+  <Setter Property='Width' Value='4'/><Setter Property='MinWidth' Value='4'/><Setter Property='Background' Value='Transparent'/>
   <Setter Property='Template'><Setter.Value>
     <ControlTemplate TargetType='ScrollBar'>
       <Grid Background='Transparent'>
@@ -229,7 +234,7 @@ namespace AZItqan
         {
             this.primary = primary; this.tint = tint ?? AZ.Lime;
             label = new TextBlock { Text = text, FontSize = size, FontWeight = FontWeights.Bold, FontFamily = AZ.Ui, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            Child = label; Padding = new Thickness(13, 6, 13, 6); CornerRadius = new CornerRadius(20); Cursor = Cursors.Hand; Margin = new Thickness(3, 0, 3, 0);
+            Child = label; Padding = new Thickness(13, 6, 13, 6); UI.Round(this); Cursor = Cursors.Hand; Margin = new Thickness(3, 0, 3, 0);
             BorderThickness = new Thickness(0.8);
             Restyle(false);
             MouseEnter += (s, e) => Restyle(true); MouseLeave += (s, e) => Restyle(false);
@@ -257,7 +262,7 @@ namespace AZItqan
         public static int OpenCount; public static event Action AnyClosed;
         public Dropdown(IList<string> items, int selected, double minWidth = 90)
         {
-            Cursor = Cursors.Hand; Padding = new Thickness(10, 5, 10, 5); CornerRadius = new CornerRadius(9); MinWidth = minWidth;
+            Cursor = Cursors.Hand; Padding = new Thickness(10, 5, 10, 5); CornerRadius = new CornerRadius(UI.R); MinWidth = minWidth;
             Background = AZ.B(0xFFFFFF, 0.10); BorderBrush = AZ.Line; BorderThickness = new Thickness(0.8); Margin = new Thickness(2, 0, 2, 0);
             var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.Children.Add(label);
@@ -270,19 +275,19 @@ namespace AZItqan
         }
         public void SetItems(IList<string> items, int selected)
         {
-            label.Text = selected >= 0 && selected < items.Count ? items[selected] : "";
+            label.Text = selected >= 0 && selected < items.Count ? items[selected] : L.tr("اختار");
             var list = new StackPanel();
             for (int i = 0; i < items.Count; i++)
             {
                 int idx = i;
                 var t = UI.Text(items[i], 12.5, Brushes.White);
-                var it = new Border { Child = t, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+                var it = new Border { Child = t, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(UI.R), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 it.MouseEnter += (s, e) => it.Background = AZ.B(0xFFFFFF, 0.12); it.MouseLeave += (s, e) => it.Background = Brushes.Transparent;
                 it.MouseLeftButtonUp += (s, e) => { popup.IsOpen = false; label.Text = items[idx]; var c = Selected; if (c != null) c(idx); e.Handled = true; };
                 list.Children.Add(it);
             }
             var sv = UI.Scroll(list); sv.MaxHeight = 260;
-            popup.Child = new Border { Child = sv, Background = AZ.B(0x0D1A45), BorderBrush = AZ.B(0xFFFFFF, 0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Margin = new Thickness(6), FlowDirection = Lang.Dir,
+            popup.Child = new Border { Child = sv, Background = AZ.B(0x0D1A45), BorderBrush = AZ.B(0xFFFFFF, 0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(4), Margin = new Thickness(6), FlowDirection = Lang.Dir,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, Opacity = 0.5, ShadowDepth = 3 } };
         }
     }
@@ -315,11 +320,22 @@ namespace AZItqan
         public double Value, Target, Velocity; public double Stiffness = 190, Damping = 22;
         public Spring(double v) { Value = v; Target = v; }
         public bool Settled { get { return Math.Abs(Value - Target) < 0.35 && Math.Abs(Velocity) < 2; } }
+        /// <summary>Same feel as SwiftUI's .spring(response:dampingFraction:).</summary>
+        public void Tune(double response, double dampingFraction)
+        {
+            double w = 2 * Math.PI / response;
+            Stiffness = w * w; Damping = 2 * dampingFraction * w;
+        }
         public void Step(double dt)
         {
             dt = Math.Min(dt, 0.033);
-            double a = Stiffness * (Target - Value) - Damping * Velocity;
-            Velocity += a * dt; Value += Velocity * dt;
+            // small sub-steps keep the stiff (fast closing) springs stable
+            for (double left = dt; left > 0; left -= 0.004)
+            {
+                double h = Math.Min(0.004, left);
+                double a = Stiffness * (Target - Value) - Damping * Velocity;
+                Velocity += a * h; Value += Velocity * h;
+            }
             if (Settled) { Value = Target; Velocity = 0; }
         }
     }
