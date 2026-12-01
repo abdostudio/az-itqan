@@ -18,24 +18,26 @@ osascript <<OSA || echo "!! Finder layout not applied"
 tell application "Finder"
   tell disk "$VOL"
     open
+    delay 1
     set current view of container window to icon view
     set toolbar visible of container window to false
     set statusbar visible of container window to false
     set the bounds of container window to {200, 120, 800, 548}
-    set o to the icon view options of container window
-    set arrangement of o to not arranged
-    set icon size of o to 112
-    set background picture of o to file ".background:bg.tiff"
+    set arrangement of icon view options of container window to not arranged
+    set icon size of icon view options of container window to 112
+    set background picture of icon view options of container window to file ".background:bg.tiff"
     set position of item "AZ Itqan.app" of container window to {440, 190}
     set position of item "Applications" of container window to {160, 190}
+    update without registering applications
+    delay 3
     close
     open
-    delay 1
+    delay 3
     close
   end tell
 end tell
 OSA
-sync; sleep 2
+sync; sleep 5
 hdiutil detach "/Volumes/$VOL" >/dev/null
 rm -f "$OUT"
 hdiutil convert "$TMP/rw.dmg" -format UDZO -o "$OUT" >/dev/null
