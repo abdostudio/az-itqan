@@ -12,7 +12,7 @@ namespace AZItqan
     public sealed class DropWindow : Window
     {
         class Pill { public string Text, Badge; public Size Size; public double Hold; }
-        const double Down = 0.55, Up = 0.42, Gap = 0.06, MaxW = 520, GapY = 14, WinW = 620, WinH = 190;
+        const double Down = 0.55, Up = 0.42, Gap = 0.06, MaxW = 360, GapY = 10, WinW = 460, WinH = 150;
 
         readonly Surface surface = new Surface();
         List<Pill> pills = new List<Pill>();
@@ -66,13 +66,13 @@ namespace AZItqan
 
         static Size Measure(string text, double extra)
         {
-            var ft = Format(text, MaxW - 48 - extra, Brushes.White);
-            int lines = Math.Max(1, Math.Min(3, (int)Math.Ceiling(ft.Height / 21)));
-            return new Size(Math.Min(MaxW, Math.Max(120, Math.Ceiling(ft.WidthIncludingTrailingWhitespace) + 48 + extra)), 24 + lines * 24);
+            var ft = Format(text, MaxW - 32 - extra, Brushes.White);
+            int lines = Math.Max(1, Math.Min(3, (int)Math.Ceiling(ft.Height / 17)));
+            return new Size(Math.Min(MaxW, Math.Max(100, Math.Ceiling(ft.WidthIncludingTrailingWhitespace) + 32 + extra)), 14 + lines * 19);
         }
         static FormattedText Format(string text, double maxW, Brush fg)
         {
-            var ft = new FormattedText(text, CultureInfo.CurrentUICulture, Lang.Dir, new Typeface(AZ.Ui, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 15, fg, 1.0)
+            var ft = new FormattedText(text, CultureInfo.CurrentUICulture, Lang.Dir, new Typeface(AZ.Ui, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12.5, fg, 1.0)
             { MaxTextWidth = Math.Max(60, maxW), MaxTextHeight = 80, TextAlignment = TextAlignment.Center, Trimming = TextTrimming.CharacterEllipsis };
             return ft;
         }
@@ -143,14 +143,14 @@ namespace AZItqan
                 }
                 var rect = new Rect(cx - pw / 2, top, pw, ph);
                 PillRect = top > -ph * 0.5 && e > 0.3 ? rect : (Rect?)null;
-                dc.DrawRoundedRectangle(Brushes.Black, new Pen(new SolidColorBrush(Color.FromArgb((byte)(40 * Math.Min(1, e * 2)), 255, 255, 255)), 0.8), rect, 20, 20);
+                dc.DrawRoundedRectangle(Brushes.Black, new Pen(new SolidColorBrush(Color.FromArgb((byte)(40 * Math.Min(1, e * 2)), 255, 255, 255)), 0.8), rect, UI.R, UI.R);
                 if (textA > 0.01)
                 {
                     double extra = pill.Badge == null ? 0 : 64;
-                    var ft = Format(pill.Text, pw - 48 - extra, new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Min(1, textA)), 255, 255, 255)));
+                    var ft = Format(pill.Text, pw - 32 - extra, new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Min(1, textA)), 255, 255, 255)));
                     double tx = cx - pw / 2 + 24 + (Lang.En ? 0 : 0);
                     // centre the text block in the area not used by the badge
-                    double areaX = cx - pw / 2 + 24 + (Lang.En ? 0 : extra), areaW = pw - 48 - extra;
+                    double areaX = cx - pw / 2 + 16 + (Lang.En ? 0 : extra), areaW = pw - 32 - extra;
                     ft.MaxTextWidth = areaW; ft.TextAlignment = TextAlignment.Center;
                     dc.DrawText(ft, new Point(areaX, top + (ph - ft.Height) / 2));
                     if (pill.Badge != null)
@@ -158,7 +158,7 @@ namespace AZItqan
                         var bt = new FormattedText(pill.Badge, CultureInfo.CurrentUICulture, Lang.Dir, new Typeface(AZ.Ui, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 11, new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Min(1, textA)), 5, 11, 36)), 1.0);
                         double bw = bt.WidthIncludingTrailingWhitespace + 18, bh = 22;
                         double bx = Lang.En ? cx + pw / 2 - 14 - bw : cx - pw / 2 + 14;
-                        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Min(1, textA)), 212, 255, 36)), null, new Rect(bx, top + (ph - bh) / 2, bw, bh), 11, 11);
+                        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Min(1, textA)), 212, 255, 36)), null, new Rect(bx, top + (ph - bh) / 2, bw, bh), 6, 6);
                         dc.DrawText(bt, new Point(bx + 9, top + (ph - bt.Height) / 2));
                     }
                 }

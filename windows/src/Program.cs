@@ -11,6 +11,15 @@ namespace AZItqan
         [STAThread]
         public static void Main(string[] args)
         {
+            if (args.Length >= 2 && args[0] == "--snapshot")
+            {
+                Lang.Init();
+                var shots = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                shots.Startup += (s, e) => Snapshots.Run(System.IO.Path.GetFullPath(args[1]));
+                shots.Run();
+                return;
+            }
+
             // Single instance: a new launch closes the old one and takes over.
             bool created;
             var mutex = new Mutex(true, "AZItqan.SingleInstance.v1", out created);

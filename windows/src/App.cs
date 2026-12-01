@@ -11,7 +11,7 @@ namespace AZItqan
     public sealed class AppController : IDisposable
     {
         AppSettings s; PrayerEngine engine; IslandWindow island; DropWindow drop; LockController lockc; TrayIcon tray;
-        SettingsWindow settingsW; JournalWindow journalW; AdhkarWindow adhkarW; GuideWindow guideW; RamadanWindow ramadanW;
+        SettingsWindow settingsW; JournalWindow journalW; GuideWindow guideW; RamadanWindow ramadanW;
         readonly IslandActions actions = new IslandActions();
         readonly Dictionary<Prayer, int> snoozesUsed = new Dictionary<Prayer, int>();
         Owed owed; DispatcherTimer owedTimer; int lastMinute = -1;
@@ -27,13 +27,12 @@ namespace AZItqan
             engine = new PrayerEngine(s);
 
             settingsW = new SettingsWindow(engine, TestLock, Restart);
-            journalW = new JournalWindow(); adhkarW = new AdhkarWindow(); guideW = new GuideWindow(); ramadanW = new RamadanWindow();
-            adhkarW.Finished += () => { Info(L.tr("تقبّل الله منك"), L.tr("اللهم اجعلنا من الذاكرين الله كثيرًا")); };
+            journalW = new JournalWindow(); guideW = new GuideWindow(); ramadanW = new RamadanWindow();
             lockc = new LockController(); lockc.Ended += LockEnded;
             drop = new DropWindow();
 
             actions.OpenSettings = () => settingsW.ShowIt(); actions.OpenJournal = () => journalW.ShowIt(); actions.OpenGuide = () => guideW.ShowIt();
-            actions.OpenRamadan = () => ramadanW.ShowIt(); actions.OpenAdhkar = k => adhkarW.ShowKind(k); actions.TestLock = TestLock;
+            actions.OpenRamadan = () => ramadanW.ShowIt(); actions.OpenAdhkar = k => island.OpenReader(k);   // morning and evening both open inside the island actions.TestLock = TestLock;
             island = new IslandWindow(engine, actions); actions.Show = a => island.ShowAlert(a);
             island.Show();
 
@@ -123,7 +122,7 @@ namespace AZItqan
                 if (MorningEvening.IsDone(k)) return;
                 var m = MorningEvening.Rot.Pick(MorningEvening.Motivation[k]);
                 island.ShowAlert(new Alert { Kind = "adhkar", Icon = k == MorningEvening.Kind.Morning ? "🌅" : "🌇", Tint = k == MorningEvening.Kind.Morning ? AZ.Gold : AZ.B(0x9BA6FF), Title = MorningEvening.Title(k), Text = m.Text, Source = m.Source, Seconds = 40 }
-                    .Add(L.tr("افتح الأذكار"), () => adhkarW.ShowKind(k), true).Add(L.tr("بعدين"), null, false, true));
+                    .Add(L.tr("افتح الأذكار"), () => island.OpenReader(k), true).Add(L.tr("بعدين"), null, false, true));
             });
             engine.OnWird += () => WhenUnlocked(() =>
             {
@@ -250,7 +249,7 @@ namespace AZItqan
             ShowLock(p, t, null, false);
         }
 
-        void ShowLock(Prayer p, DateTime t, string note, bool test, double? doneAfter = null, bool sound = true)
+        void ShowLock(Prayer p, DateTime t, string note, bool test, double? doneAfter = null, bool sound = true, bool allowEmergency = true)
         {
             var now = DateTime.UtcNow;
             if (!test && !(s.TimeZoneMatches && s.LocationConfirmed && now >= t.AddSeconds(-60) && now < engine.PrayerEnds(p, t))) return;
@@ -258,13 +257,13 @@ namespace AZItqan
             island.DismissAlert(); island.SuppressForLock(true);
             if (sound && !test) AdhanPlayer.Play(s);
             int used; snoozesUsed.TryGetValue(p, out used);
-            lockc.Show(p, t, s, Math.Max(0, s.MaxSnoozes - used), engine.IsFriday && p == Prayer.Dhuhr, note, test, engine.Tz, doneAfter);
+            lockc.Show(p, t, s, Math.Max(0, s.MaxSnoozes - used), engine.IsFriday && p == Prayer.Dhuhr, note, test, engine.Tz, doneAfter, allowEmergency);
         }
 
         void TestLock()
         {
             if (lockc.IsShowing) return;
-            var n = engine.Next; ShowLock(n.Item1, DateTime.UtcNow, null, true);
+            var n = engine.Next; ShowLock(n.Item1, DateTime.UtcNow, null, true, 5);   // like the Mac: the test unlocks after 5 seconds
         }
 
         void LockEnded(LockEnd reason)
@@ -331,15 +330,15 @@ namespace AZItqan
             if (now >= o.Ends) { owed = null; UpdateOwedUI(); return; }
             if (lockc.IsShowing) return;
             var lastCall = o.Ends.AddMinutes(-15);
-            if (!o.FinalDone && now >= lastCall) { o.FinalDone = true; o.RelockDone = true; ShowLock(o.P, o.Adhan, L.trf("وقت %@ قرّب يخلص", Name(o.P)), false); }
+            if (!o.FinalDone && now >= lastCall) { o.FinalDone = true; o.RelockDone = true; ShowLock(o.P, o.Adhan, L.trf("وقت %@ قرّب يخلص", Name(o.P)), false, null, true, false); }
             else if ((now - o.LastNudge).TotalMinutes >= 10 && island.AlertIsEmpty && !island.IsBusy) { o.LastNudge = now; island.ShowAlert(OwedAlert()); }
-            else if (!o.RelockDone && now >= o.RelockAt) { o.RelockDone = true; ShowLock(o.P, o.Adhan, L.trf("لسه ما صلّيتش %@", Name(o.P)), false); }
+            else if (!o.RelockDone && now >= o.RelockAt) { o.RelockDone = true; ShowLock(o.P, o.Adhan, L.trf("لسه ما صلّيتش %@", Name(o.P)), false, null, true, false); }
         }
-        void LockOwedNow() { if (owed == null || lockc.IsShowing) return; owed.RelockDone = true; ShowLock(owed.P, owed.Adhan, L.tr("يلا بينا… ربنا مستنيك"), false, null, false); }
+        void LockOwedNow() { if (owed == null || lockc.IsShowing) return; owed.RelockDone = true; ShowLock(owed.P, owed.Adhan, L.tr("يلا بينا… ربنا مستنيك"), false, null, false, false); }
         void ConfirmOwed()
         {
             if (owed == null || lockc.IsShowing) return;
-            ShowLock(owed.P, owed.Adhan, L.tr("الحمد لله"), false, 0, false); lockc.OpenProofDirect();
+            ShowLock(owed.P, owed.Adhan, L.tr("الحمد لله"), false, 0, false, false); lockc.OpenProofDirect();
         }
     }
 }
