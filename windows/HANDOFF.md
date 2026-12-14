@@ -2,6 +2,8 @@
 
 Read this first (Claude on Windows). The owner is Abdelrahman Ahmed (AZ Creative).
 
+> **Current job (2026-12-14): [UPDATE-1.7.0.md](UPDATE-1.7.0.md)** — bring Windows level with Mac 1.7.0. The "State" section below is older.
+
 ## How to work with the owner
 - **Always reply in Egyptian Arabic, in Arabic script** (never Franco, never English unless asked).
 - Talk and **show before applying** big changes (mockups/screenshots), then build.
