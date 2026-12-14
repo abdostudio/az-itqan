@@ -97,14 +97,14 @@ struct BuddyQRCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(Buddy.name.isEmpty ? tr("صلّي مع صاحبك") : trf("صلّي مع %@", Buddy.name))
                     .font(AZFont.ui(12, .semibold))
-                Text(tr("صوّر الكود بموبايلك… وابعتله على واتساب")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                Text(tr("صوّر الكود بموبايلك… وابعتله على واتساب")).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 130, alignment: .leading)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.6))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Ink.wash(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.wash(0.1), lineWidth: 0.6))
     }
 }
 
@@ -121,7 +121,7 @@ struct BuddySettings: View {
                     field(tr("رقم الواتساب (اختياري)"), $settings.buddyPhone, width: 170)
                 }
                 Text(tr("لو مكتبتش رقم، واتساب هيفتح وتختار إنت تبعت لمين. الاسم والرقم على جهازك بس."))
-                    .font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(11)).foregroundColor(Ink.muted)
             }
         }
     }
@@ -132,7 +132,7 @@ struct BuddySettings: View {
         }
         .font(AZFont.ui(12))
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.06)))
         .frame(width: width)
     }
 }

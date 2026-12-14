@@ -56,6 +56,8 @@ final class AppSettings: ObservableObject {
     @Published var modeChosen: Bool { didSet { d.set(modeChosen, forKey: "modeChosen") } }
     @Published var dialect: String { didSet { d.set(dialect, forKey: "dialect") } }
     /// Gentle "time to sleep so you catch Fajr" reminder, and how many hours of sleep to aim for.
+    /// How the notch opens: "hover" (half a second), "slow" (a second) or "click" (never by hovering).
+    @Published var notchOpen: String { didSet { d.set(notchOpen, forKey: "notchOpen") } }
     @Published var sleepReminder: Bool { didSet { d.set(sleepReminder, forKey: "sleepReminder") } }
     @Published var sleepHours: Int { didSet { d.set(sleepHours, forKey: "sleepHours") } }
 
@@ -73,6 +75,10 @@ final class AppSettings: ObservableObject {
     /// 0 = idle notch is exactly the camera, 1 = prayer name + countdown beside it.
     @Published var idleWidth: Double { didSet { d.set(idleWidth, forKey: "idleWidth") } }
     /// Idle notch: 0 fuel line under the camera · 1 dot · 2 small text · 3 full (prayer + countdown).
+    @Published var islandTheme: String { didSet { d.set(islandTheme, forKey: "islandTheme") } }
+    /// The two colours of "your own" island shade, as 0xRRGGBB.
+    @Published var islandColorA: Int { didSet { d.set(islandColorA, forKey: "islandColorA") } }
+    @Published var islandColorB: Int { didSet { d.set(islandColorB, forKey: "islandColorB") } }
     @Published var idleLevel: Int { didSet { d.set(idleLevel, forKey: "idleLevel") } }
     @Published var alwaysShowDhikr: Bool { didSet { d.set(alwaysShowDhikr, forKey: "alwaysShowDhikr") } }
     @Published var peekSeconds: Int { didSet { d.set(peekSeconds, forKey: "peekSeconds") } }
@@ -91,6 +97,7 @@ final class AppSettings: ObservableObject {
             "deferInMeetings": true, "preAlertMinutes": 10, "reminderMinutes": 10,
             "palestineReminders": true, "adhkarReminders": true, "sadaqaReminder": "daily", "duhaReminder": true, "qiyamReminder": true, "islandFloating": false, "islandScale": 1.0, "wirdEnabled": true, "wirdPages": 4, "wirdAfter": "fajr", "fastingReminders": true, "soundEnabled": true,
             "soundName": "adhan-mix", "announcePrayer": true, "adhanVolume": 0.8, "customSoundPath": "", "peekSeconds": 7, "alwaysShowDhikr": false, "idleStyle": "slim", "idleWidth": 0.4, "idleLevel": 0, "rahimReminders": true, "buddyEnabled": true, "shareHint": true, "sleepReminder": true, "sleepHours": 7, "buddyName": "", "buddyPhone": "", "rahimWeekly": true, "rahimSeasons": true, "displayMode": "all",
+            "islandTheme": "az", "islandColorA": 0x061230, "islandColorB": 0x5968F3,
         ])
         cityID = d.string(forKey: "cityID") ?? "cairo"
         gpsLocation = Self.load("gpsLocation")
@@ -132,6 +139,7 @@ final class AppSettings: ObservableObject {
         modeChosen = d.bool(forKey: "modeChosen")
         dialect = d.string(forKey: "dialect") ?? "eg"
         sleepReminder = d.bool(forKey: "sleepReminder")
+        notchOpen = d.string(forKey: "notchOpen") ?? "hover"
         sleepHours = min(9, max(6, d.integer(forKey: "sleepHours")))
         buddyName = d.string(forKey: "buddyName") ?? ""
         buddyPhone = d.string(forKey: "buddyPhone") ?? ""
@@ -139,6 +147,9 @@ final class AppSettings: ObservableObject {
         rahimSeasons = d.bool(forKey: "rahimSeasons")
         idleWidth = min(1, max(0, d.double(forKey: "idleWidth")))
         idleLevel = min(3, max(0, d.integer(forKey: "idleLevel")))
+        islandTheme = d.string(forKey: "islandTheme") ?? "az"
+        islandColorA = d.integer(forKey: "islandColorA")
+        islandColorB = d.integer(forKey: "islandColorB")
         peekSeconds = d.integer(forKey: "peekSeconds")
         displayMode = d.string(forKey: "displayMode") ?? "all"
         announcePrayer = d.bool(forKey: "announcePrayer")

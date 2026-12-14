@@ -45,6 +45,9 @@ final class QuranWird: ObservableObject {
     /// "قرأت وردي": advance the bookmark, keep the streak.
     func markRead(pages: Int) {
         guard !doneToday else { return }
+        // Remembered so a mistaken tap can be taken back exactly.
+        d.set([page, streak, khatmas], forKey: "wird.undo")
+        d.set(d.string(forKey: "wird.lastDay") ?? "", forKey: "wird.undoDay")
         var next = range(pages: pages).to + 1
         if next > Self.totalPages {
             next = 1
@@ -54,6 +57,31 @@ final class QuranWird: ObservableObject {
         streak += 1; d.set(streak, forKey: "wird.streak")
         d.set(Self.dayString(Date()), forKey: "wird.lastDay")
         doneToday = true
+    }
+
+    /// Takes back today's «قرأت»: the bookmark, streak and khatma count return to what they were.
+    func undoToday(pages: Int) {
+        guard doneToday else { return }
+        if let old = d.array(forKey: "wird.undo") as? [Int], old.count == 3 {
+            (page, streak, khatmas) = (old[0], old[1], old[2])
+            let day = d.string(forKey: "wird.undoDay") ?? ""
+            if day.isEmpty { d.removeObject(forKey: "wird.lastDay") } else { d.set(day, forKey: "wird.lastDay") }
+        } else {
+            // Marked before the undo note existed: step back one portion.
+            let back = page - max(1, pages)
+            page = back >= 1 ? back : max(1, Self.totalPages + back)
+            streak = max(0, streak - 1)
+            d.removeObject(forKey: "wird.lastDay")
+        }
+        d.removeObject(forKey: "wird.undo")
+        d.set(page, forKey: "wird.page"); d.set(streak, forKey: "wird.streak"); d.set(khatmas, forKey: "wird.khatmas")
+        doneToday = false
+    }
+
+    /// Start over: first page, no streak, no khatmas.
+    func reset() {
+        (page, streak, khatmas, doneToday) = (1, 0, 0, false)
+        for k in ["wird.page", "wird.streak", "wird.khatmas", "wird.lastDay", "wird.undo", "wird.undoDay"] { d.removeObject(forKey: k) }
     }
 
     func setPage(_ p: Int) {

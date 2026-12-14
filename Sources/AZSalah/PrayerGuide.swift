@@ -26,24 +26,25 @@ struct PrayerGuideView: View {
     var scrollable = true
     var body: some View {
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
+            Ink.window.ignoresSafeArea()
             if scrollable { ScrollView { content } } else { content }
         }
-        .foregroundColor(.white)
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .frame(width: 600, height: scrollable ? 640 : nil)
     }
 
     private var content: some View {
         VStack(spacing: 16) {
             VStack(spacing: 6) {
-                Text(tr("إزاي أصلّي صح؟")).font(AZFont.ui(22, .bold)).foregroundColor(AZ.gold)
-                Text(tr("«صلّوا كما رأيتموني أصلّي» — رواه البخاري")).font(AZFont.ui(12)).foregroundColor(AZ.muted)
+                Text(tr("إزاي أصلّي صح؟")).font(AZFont.ui(22, .bold)).foregroundColor(Ink.gold)
+                Text(tr("«صلّوا كما رأيتموني أصلّي» — رواه البخاري")).font(AZFont.ui(12)).foregroundColor(Ink.muted)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 18) {
                 ForEach(PrayerGuide.tips) { t in card(t) }
             }
             Text(tr("في تفاصيل بتختلف فيها المذاهب (زي مكان اليدين في القيام)… اسأل أهل العلم في بلدك."))
-                .font(AZFont.ui(10.5)).foregroundColor(AZ.muted).multilineTextAlignment(.center)
+                .font(AZFont.ui(10.5)).foregroundColor(Ink.muted).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 22)
     }
@@ -58,16 +59,16 @@ struct PrayerGuideView: View {
                 Text(t.tip).font(AZFont.ui(13, .semibold)).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(t.source).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
+            Text(t.source).font(AZFont.ui(9.5)).foregroundColor(Ink.muted)
         }
         .frame(maxWidth: .infinity, minHeight: 62)
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 8)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x3BC79A).opacity(0.45), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 22).fill(Ink.wash(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Ink.tint(0x3BC79A).opacity(0.45), lineWidth: 1))
         .overlay(alignment: .top) {
-            Text(t.title).font(AZFont.ui(11, .bold)).foregroundColor(AZ.gold)
+            Text(t.title).font(AZFont.ui(11, .bold)).foregroundColor(Ink.gold)
                 .padding(.horizontal, 8)
-                .background(Color(hex: 0x0A1436))
+                .background(Ink.light ? .white : (IslandTheme.current.id == "az" ? Color(hex: 0x0A1436) : IslandTheme.current.mid))
                 .offset(y: -8)
         }
     }
@@ -80,12 +81,13 @@ final class PrayerGuideWindowController {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 640),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
-            w.isMovableByWindowBackground = true; w.appearance = NSAppearance(named: .darkAqua)
+            w.isMovableByWindowBackground = true; w.appearance = Ink.appearance
             w.animationBehavior = .none; w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: PrayerGuideView().environment(\.layoutDirection, Lang.dir))
             w.center(); window = w
         }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
     }
 }

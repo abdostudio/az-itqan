@@ -25,6 +25,8 @@ import AppKit
 
 
     static func render(to dir: URL) {
+        // Still images can't draw scroll views or AppKit fields; the views show plain stand-ins.
+        RenderMode.offscreen = true
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let settings = AppSettings.shared
         let engine = PrayerEngine(settings: settings)
@@ -35,6 +37,10 @@ import AppKit
             let r = ImageRenderer(content: view.frame(width: size.width, height: size.height)
                 .environment(\.layoutDirection, Lang.dir))
             r.scale = 2
+            _ = r.nsImage
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            r.content = view.frame(width: size.width, height: size.height)
+                .environment(\.layoutDirection, Lang.dir)
             guard let img = r.nsImage, let tiff = img.tiffRepresentation,
                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
                 print("failed \(name)"); return
@@ -76,12 +82,12 @@ import AppKit
         save("1b-notch-ambient-palestine", notchScene(), CGSize(width: 640, height: 110))
         notch.ambient = .init(msg: Msg("رمضان بعد ٧٧ يوم… جهّزت خطتك؟"), palestine: false)
         save("1e-notch-ramadan-line", notchScene(), CGSize(width: 640, height: 110))
-        notch.ambient = .init(msg: Msg("لسه ما صلّيتش العصر — الوقت لحد ٤:٥٦"), palestine: false, owed: true)
+        notch.ambient = .init(msg: Msg("لسه ما صلّيتش العصر… قوم صلّي"), palestine: false, owed: true)
         save("1d-notch-owed", notchScene(), CGSize(width: 640, height: 110))
         notch.ambient = nil
         notch.owedPrayer = .asr
         notch.expanded = true; notch.tall = true
-        save("2b-notch-expanded-owed", notchScene(), canvas)
+        save("2b-notch-expanded-owed", notchScene(), CGSize(width: 640, height: 480))
         notch.expanded = false
         notch.owedPrayer = nil
         notch.hasNotch = false
@@ -108,6 +114,14 @@ import AppKit
         notch.reader = nil
         notch.expanded = false; notch.alert = .owed(.dhuhr, Date().addingTimeInterval(3 * 3600))
         save("1e-notch-owed-alert", notchScene(), CGSize(width: 640, height: 160))
+        notch.alert = .missed(.dhuhr, Date().addingTimeInterval(-1500))
+        save("1f-notch-missed", notchScene(), CGSize(width: 640, height: 160))
+        DayReview.shared.load([.init(prayer: .fajr, adhan: Date().addingTimeInterval(-30000), open: false),
+                               .init(prayer: .dhuhr, adhan: Date().addingTimeInterval(-12000), open: false),
+                               .init(prayer: .asr, adhan: Date().addingTimeInterval(-900), open: true)], tz: settings.location.timeZone, friday: false)
+        DayReview.shared.picks = [.fajr: .prayed, .dhuhr: .late]
+        notch.alert = .review
+        save("1g-notch-review", notchScene(), CGSize(width: 640, height: 200))
         notch.alert = nil
         // sample data for the report / giving previews (CLI defaults only)
         let tzS = settings.location.timeZone
@@ -123,6 +137,23 @@ import AppKit
         save("2e-notch-report", notchScene(), CGSize(width: 640, height: 400))
         notch.tab = 2
         save("2f-notch-giving", notchScene(), CGSize(width: 640, height: 400))
+        let wasOpen = (notch.expanded, notch.tall)
+        notch.expanded = true; notch.tall = true
+        for tab in [0, 2, 3, 4, 1] { notch.tab = tab; save("20-section-\(tab)", notchScene(), CGSize(width: 640, height: 480)) }
+        for tab in [2, 3] { notch.tab = tab; NotchManage.shared.tab = tab; save("22-manage-\(tab)", notchScene(), CGSize(width: 640, height: 480)) }
+        notch.tab = 4; NotchManage.shared.tab = 4; save("22-manage-4", notchScene(), CGSize(width: 640, height: 480))
+        NotchManage.shared.tab = nil
+        notch.tab = 0
+        HadithState.shared.open = true
+        save("23-hadith", notchScene(), CGSize(width: 640, height: 520))
+        HadithState.shared.open = false
+        let startTheme = AppSettings.shared.islandTheme
+        for t in IslandTheme.presets {
+            AppSettings.shared.islandTheme = t.id
+            save("21-theme-\(t.id)", notchScene(), CGSize(width: 640, height: 480))
+        }
+        AppSettings.shared.islandTheme = startTheme
+        (notch.expanded, notch.tall) = wasOpen
         notch.tab = 0
         notch.expanded = false
         notch.floating = true; notch.notchWidth = 22; notch.notchHeight = 30; notch.hasNotch = false
@@ -222,19 +253,14 @@ import AppKit
         notch.alert = nil
         do {
             let dd = DhikrDrop.shared
-            dd.play(PostPrayer.lines(for: .fajr)); dd.stop()
-            let starts = dd.pills.indices.map { i in dd.pills.prefix(i).reduce(0.0) { $0 + DhikrDrop.down + $1.hold + DhikrDrop.up + DhikrDrop.gap } }
-            for (n, i) in [0, 3, 4, dd.pills.count - 1].enumerated() where i < dd.pills.count {
-                let t = starts[i] + DhikrDrop.down + 0.3
-                if let st = dd.state(at: t) {
-                    save("12-drop-\(n)", ZStack(alignment: .top) {
-                        LinearGradient(colors: [Color(hex: 0x0A1D55), Color(hex: 0x1B3FA8)], startPoint: .top, endPoint: .bottom)
-                        UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11).fill(Color.black).frame(width: 185, height: 32)
-                        DhikrDropFrame(pill: st.pill, drop: st.drop, textAlpha: st.textAlpha, notchWidth: 185, notchHeight: 32,
-                                       live: st.pill.counted ? dd : nil)
-                    }, CGSize(width: 640, height: 170))
-                }
+            dd.play(PostPrayer.lines(for: .fajr))
+            let pills = dd.pills
+            dd.stop()
+            for (n, i) in [0, 2, pills.count - 1].enumerated() where i < pills.count {
+                notch.dhikr = pills[i]
+                save("12-drop-\(n)", notchScene(), CGSize(width: 640, height: 170))
             }
+            notch.dhikr = nil
         }
         save("13-journal", JournalView(store: JournalStore(sample: true), scrollable: false), CGSize(width: 520, height: 900))
         notch.expanded = true; notch.tall = true; notch.section = 1
@@ -251,6 +277,16 @@ import AppKit
         save("16-welcome", ModeWelcome(settings: settings) {}, CGSize(width: 560, height: 430))
         save("17-guide", PrayerGuideView(scrollable: false), CGSize(width: 600, height: 760))
         save("7-settings", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: false), CGSize(width: 640, height: 1500))
-        save("7b-settings-tabs", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 640, height: 900))
+        save("7b-settings-tabs", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 800, height: 900))
+        for (theme, name) in [("az", "7c-settings-look"), ("custom", "7d-settings-custom")] {
+            SettingsUIState.initialTab = 2; settings.islandTheme = theme
+            save(name, SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 800, height: 700))
+        }
+        for (page, sub) in [(1, 0), (1, 1), (2, 1), (3, 0), (3, 1), (5, 2)] {
+            SettingsUIState.initialTab = page; SettingsUIState.initialSub = sub
+            save("7e-settings-\(page)-\(sub)", SettingsView(settings: settings, engine: engine, onTestLock: {}, scrollable: true, previewTabs: true), CGSize(width: 800, height: 700))
+        }
+        SettingsUIState.initialSub = 0
+        SettingsUIState.initialTab = 0; settings.islandTheme = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["islandTheme"] as? String ?? "az"
     }
 }

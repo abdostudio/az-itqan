@@ -3,7 +3,8 @@ import Foundation
 /// Private, on-device record of prayers confirmed with the testimony ("أُشهِد الله إني صلّيت").
 /// Nothing leaves the Mac.
 enum PrayerLog {
-    enum Status: String { case prayed, emergency }
+    /// `prayed` = in its time, `late` = prayed after it (both count as prayed).
+    enum Status: String { case prayed, late, emergency }
 
     private static func dayKey(_ date: Date, tz: TimeZone) -> String {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = tz
@@ -15,14 +16,30 @@ enum PrayerLog {
         let key = dayKey(date, tz: tz)
         var day = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
         // A real "prayed" is never downgraded by a later emergency entry.
-        if day[p.rawValue] == Status.prayed.rawValue && status != .prayed { return }
+        if status == .emergency, let old = day[p.rawValue], old != Status.emergency.rawValue { return }
         day[p.rawValue] = status.rawValue
         UserDefaults.standard.set(day, forKey: key)
     }
 
-    static func prayed(on date: Date, tz: TimeZone) -> Set<Prayer> {
+    /// Explicit edit from the review card or the report (nil clears the entry).
+    static func set(_ p: Prayer, on date: Date, tz: TimeZone, _ status: Status?) {
+        let key = dayKey(date, tz: tz)
+        var day = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        day[p.rawValue] = status?.rawValue
+        UserDefaults.standard.set(day, forKey: key)
+    }
+
+    static func status(_ p: Prayer, on date: Date, tz: TimeZone) -> Status? {
         let day = UserDefaults.standard.dictionary(forKey: dayKey(date, tz: tz)) as? [String: String] ?? [:]
-        return Set(day.compactMap { $0.value == Status.prayed.rawValue ? Prayer(rawValue: $0.key) : nil })
+        return day[p.rawValue].flatMap(Status.init(rawValue:))
+    }
+
+    static func prayed(on date: Date, tz: TimeZone) -> Set<Prayer> {
+        Set(Prayer.fard.filter { let s = status($0, on: date, tz: tz); return s == .prayed || s == .late })
+    }
+
+    static func onTime(on date: Date, tz: TimeZone) -> Set<Prayer> {
+        Set(Prayer.fard.filter { status($0, on: date, tz: tz) == .prayed })
     }
 
     /// Consecutive days with all five prayers confirmed (counting today only once it's complete).

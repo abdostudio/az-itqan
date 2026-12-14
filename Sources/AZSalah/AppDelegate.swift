@@ -32,6 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var owed: Owed? { didSet { updateOwedUI() } }
     private var owedTimer: Timer?
+    private var lastOwedCheck = Date()
+    /// Prayers whose adhan wasn't seen on this Mac: asked about in the notch, never locked on their own.
+    private var toAsk: [Prayer: Date] = [:]
+    private let launchedAt = Date()
+    private var askedAt = Date.distantPast
+    private var askTimer: Timer?
     let ramadanWindow = RamadanWindowController()
     let storyWindow = StoryShareWindowController()
     let journalWindow = JournalWindowController()
@@ -100,9 +106,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshAmbient()
         setupStatusItem()
         engine.start()
+        watchUnrecorded()
         UpdateChecker.shared.start()
         enableOpenAtLoginByDefault()
-        let rt = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in self?.checkRamadan(); self?.checkZakat() }
+        let rt = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in self?.checkRamadan(); self?.checkZakat(); self?.checkWeekly() }
         RunLoop.main.add(rt, forMode: .common)
         ramadanTimer = rt
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.checkRamadan() }
@@ -147,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.notch.ambient = .init(msg: msg, palestine: pal)
                 return
             }
-            guard !self.lock.isShowing, self.owed == nil else { return }
+            guard !self.lock.isShowing, self.owed == nil, self.openItems.isEmpty else { return }
             // "Breathing": the notch grows with the dhikr for a few seconds, then folds back to its own size.
             self.breathWork?.cancel()
             self.notch.ambient = .init(msg: msg, palestine: pal)
@@ -174,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         notch.onConfirmOwed = { [weak self] in self?.confirmOwed() }
         notch.onLockOwed = { [weak self] in self?.lockOwedNow() }
+        notch.onReviewDone = { [weak self] in self?.reviewDone() }
+        notch.onAnswerAsk = { [weak self] p, t, prayed in self?.answerAsk(p, t, prayed: prayed) }
         notch.onOpenJournal = { [weak self] in self?.journalWindow.show() }
         engine.onHifz = { [weak self] in
             self?.whenUnlocked {
@@ -244,6 +253,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        engine.onLastHour = { [weak self] in
+            self?.whenUnlocked {
+                self?.notch.show(.info(tr("ساعة الإجابة قبل المغرب"), tr("ادعي دلوقتي لنفسك ولأهلك… «فالتمسوها آخر ساعة بعد العصر»")), for: 60)
+            }
+        }
         engine.onWird = { [weak self] in
             self?.whenUnlocked {
                 guard let self, !QuranWird.shared.doneToday else { return }
@@ -265,8 +279,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                       : tr("المدينة المختارة توقيتها مختلف عن جهازك. اختار مدينتك من الإعدادات")), for: 30)
             return
         }
-        SoundPlayer.play(settings, prayer: p)
+        // Opened or woken after the adhan, or the screen was locked: they may well have prayed already.
+        let late = Date().timeIntervalSince(t) > Self.lateAfter
+        if !late { SoundPlayer.play(settings, prayer: p) }
         snoozesUsed[p] = 0
+        if PrayerLog.prayed(on: t, tz: engine.tz).contains(p) { return }
+        if settings.locks(p) && (late || Presence.away) {
+            LockLog.write("asking instead of locking: prayer=\(p.rawValue) late=\(late) away=\(Presence.away)")
+            startAsking(p, t)
+            return
+        }
         guard settings.locks(p) else {
             notch.show(.info(trf("حان الآن موعد صلاة %@", p.arabic(friday: engine.isFriday)),
                                    MessagePicker.adhanMessage(for: p, friday: engine.isFriday).msg.text), for: 30)
@@ -279,6 +301,129 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         showLock(p, t, duration: remaining(from: t))
+    }
+
+    // MARK: missed adhan — ask, never lock
+
+    /// Past this, the adhan was not seen live on this Mac.
+    static let lateAfter: TimeInterval = 150
+
+    private func startAsking(_ p: Prayer, _ t: Date) {
+        toAsk[p] = t
+        askedAt = .distantPast
+        // A few seconds so the desktop is back after waking before the card drops.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.checkAsk() }
+    }
+
+    /// Keeps the question alive, and after a launch or a wake collects today's unrecorded prayers.
+    private func watchUnrecorded() {
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.checkAsk() }
+        RunLoop.main.add(timer, forMode: .common)
+        askTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.collectUnrecorded() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self?.collectUnrecorded() }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.collectUnrecorded() }
+        }
+    }
+
+    private func collectUnrecorded() {
+        guard settings.timeZoneMatches, settings.locationConfirmed else { return }
+        let now = Date()
+        for p in Prayer.fard {
+            guard let t = engine.today[p], now.timeIntervalSince(t) > Self.lateAfter else { continue }
+            // Ones the app is already dealing with (snoozed, after a meeting, after an emergency) stay with that flow.
+            if pending?.prayer == p || owed?.prayer == p || (snoozesUsed[p] ?? 0) > 0 && now < prayerEnds(p, adhan: t) { continue }
+            toAsk[p] = t
+        }
+        checkAsk()
+    }
+
+    private static let skippedKey = "review.skipped"
+    private func skipKey(_ p: Prayer, _ t: Date) -> String { "\(p.rawValue)@\(Int(t.timeIntervalSince1970 / 86400))" }
+
+    /// What is still unanswered, oldest first.
+    private var openItems: [DayReview.Item] {
+        let now = Date()
+        let skipped = Set(UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? [])
+        return toAsk.sorted { $0.value < $1.value }.compactMap { p, t in
+            let status = PrayerLog.status(p, on: t, tz: engine.tz)
+            guard now.timeIntervalSince(t) < 86400, status == nil || status == .emergency, !skipped.contains(skipKey(p, t)) else { return nil }
+            return DayReview.Item(prayer: p, adhan: t, open: now < prayerEnds(p, adhan: t))
+        }
+    }
+
+    private func checkAsk() {
+        let items = openItems
+        guard !items.isEmpty, !lock.isShowing, !Presence.away,
+              Date().timeIntervalSince(askedAt) >= 10 * 60, notch.alertIsEmpty, DhikrDrop.shared.current == nil else { return }
+        askedAt = Date()
+        if items.count == 1 && items[0].open {
+            notch.show(.missed(items[0].prayer, items[0].adhan), for: 60)
+        } else {
+            DayReview.shared.load(items, tz: engine.tz, friday: engine.isFriday)
+            notch.show(.review, for: 90)
+        }
+    }
+
+    /// «تمام»: whatever was left blank is not asked again.
+    private func reviewDone() {
+        var skipped = UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? []
+        for i in DayReview.shared.items { skipped.append(skipKey(i.prayer, i.adhan)); toAsk[i.prayer] = nil }
+        UserDefaults.standard.set(Array(skipped.suffix(40)), forKey: Self.skippedKey)
+        notch.dismissAlert()
+        engine.objectWillChange.send()
+    }
+
+    private func answerAsk(_ p: Prayer, _ t: Date, prayed: Bool) {
+        toAsk[p] = nil
+        notch.dismissAlert()
+        if prayed {
+            record(p, t)
+            LockLog.write("confirmed from the card: prayer=\(p.rawValue)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.notch.show(.info(tr("تقبّل الله منك"), tr("اللهم اجعلنا من المقيمين الصلاة")), for: 5)
+            }
+        } else {
+            let duration = min(TimeInterval(settings.lockMinutes * 60), max(90, prayerEnds(p, adhan: t).timeIntervalSinceNow))
+            showLock(p, t, duration: duration, note: tr("يلا بينا… ربنا مستنيك"), allowEmergency: true)
+        }
+    }
+
+    /// Records a confirmation made now: in its time, or late.
+    private func record(_ p: Prayer, _ t: Date) {
+        PrayerLog.set(p, on: t, tz: engine.tz, Date() < prayerEnds(p, adhan: t) ? .prayed : .late)
+        if owed?.prayer == p { owed = nil }
+        toAsk[p] = nil
+        engine.objectWillChange.send()
+    }
+
+    /// Menu bar «صلّيت …»: e.g. prayed at the mosque before the Mac was opened.
+    @objc private func confirmFromMenu() {
+        guard let cur = engine.current else { return }
+        record(cur.prayer, cur.time)
+        notch.dismissAlert()
+        notch.show(.info(tr("تقبّل الله منك"), tr("اللهم اجعلنا من المقيمين الصلاة")), for: 5)
+    }
+
+    // MARK: weekly summary
+
+    /// Friday evening: how many of the week's prayers were in their time.
+    private func checkWeekly() {
+        let now = Date()
+        let cal = Calendar.current
+        guard !lock.isShowing, !Presence.away, notch.alertIsEmpty, cal.component(.weekday, from: now) == 6, cal.component(.hour, from: now) >= 19 else { return }
+        let c = cal.dateComponents([.year, .month, .day], from: now)
+        let key = "weekNotice.\(c.year!)-\(c.month!)-\(c.day!)"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let days = ReportTab.arabWeek(now)
+        let onTime = days.reduce(0) { $0 + PrayerLog.onTime(on: $1, tz: engine.tz).count }
+        let all = days.reduce(0) { $0 + PrayerLog.prayed(on: $1, tz: engine.tz).count }
+        guard all > 0 else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        notch.show(.info(tr("ملخص أسبوعك"), trf("صلّيت %@ فرض في وقته، و%@ متأخر · التفاصيل في «التقرير»", AR.num(onTime), AR.num(all - onTime))), for: 25)
     }
 
     private func remaining(from t: Date) -> TimeInterval {
@@ -323,6 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         owed = Owed(prayer: p, adhan: t, ends: prayerEnds(p, adhan: t),
                     relockAt: Date().addingTimeInterval(TimeInterval(settings.effFollowUpMinutes * 60)))
         owedTimer?.invalidate()
+        lastOwedCheck = Date()
         let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.checkOwed() }
         RunLoop.main.add(timer, forMode: .common)
         owedTimer = timer
@@ -332,7 +478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard var o = owed else { owedTimer?.invalidate(); owedTimer = nil; return }
         let now = Date()
         if now >= o.ends { owed = nil; return }
-        guard !lock.isShowing else { return }
+        // Gone for a while (asleep, or locked): ask when they're back instead of locking.
+        let slept = now.timeIntervalSince(lastOwedCheck) > Self.lateAfter
+        lastOwedCheck = now
+        if slept { owed = nil; startAsking(o.prayer, o.adhan); return }
+        guard !lock.isShowing, !Presence.away else { return }
         let name = o.prayer.arabic(friday: engine.isFriday && o.prayer == .dhuhr)
         let lastCall = o.ends.addingTimeInterval(-15 * 60)
         let duration = min(TimeInterval(settings.lockMinutes * 60), max(90, o.ends.timeIntervalSince(now)))
@@ -364,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let name = o.prayer.arabic(friday: engine.isFriday && o.prayer == .dhuhr)
         notch.owedPrayer = o.prayer
-        notch.ambient = .init(msg: Msg(trf("لسه ما صلّيتش %@ — الوقت لحد %@", name, AR.time(o.ends, tz: engine.tz))),
+        notch.ambient = .init(msg: Msg(trf("لسه ما صلّيتش %@… قوم صلّي", name)),
                               palestine: false, owed: true)
     }
 
@@ -432,7 +582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch.show(alert, for: 25)
     }
 
-    /// "يلا… اقفل دلوقتي": the person chose to pray now — bring the prayer screen back.
+    /// "يلا أصلّي": the person chose to pray now — bring the prayer screen back.
     private func lockOwedNow() {
         guard var o = owed, !lock.isShowing else { return }
         o.relockDone = true; owed = o
@@ -466,17 +616,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        toAsk[p] = nil
         switch reason {
         case .snoozed:
             snoozesUsed[p, default: 0] += 1
             let mins = settings.snoozeMinutes
+            let snoozedAt = Date()
             notch.show(.info(trf("اتأجّلت %@ دقايق", AR.num(mins)), trf("هنفكّرك بصلاة %@ تاني", p.arabic(friday: engine.isFriday))), for: 6)
             DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(mins * 60)) { [weak self] in
                 guard let self, !self.lock.isShowing else { return }
-                self.showLock(p, t, duration: TimeInterval(max(3, self.settings.lockMinutes / 2) * 60))
+                if Presence.away || Date().timeIntervalSince(snoozedAt) > TimeInterval(mins * 60) + Self.lateAfter {
+                    self.startAsking(p, t)
+                } else {
+                    self.showLock(p, t, duration: TimeInterval(max(3, self.settings.lockMinutes / 2) * 60))
+                }
             }
         case .prayed:
+            if Date() >= prayerEnds(p, adhan: t) { PrayerLog.set(p, on: t, tz: engine.tz, .late) }
             if owed?.prayer == p { owed = nil }
+            toAsk[p] = nil
             engine.objectWillChange.send()      // refill the fuel line right away
             // The adhkar after the prayer drop out of the notch first; the "accepted" card follows.
             DhikrDrop.shared.onFinish = { [weak self] in
@@ -524,6 +682,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !self.inMeeting {
                 tm.invalidate()
                 self.pending = nil
+                if Presence.away { self.notch.dismissAlert(); self.startAsking(pend.prayer, pend.time); return }
                 self.showLock(pend.prayer, pend.time, duration: TimeInterval(self.settings.lockMinutes * 60))
             }
         }
@@ -586,6 +745,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let head = NSMenuItem(title: trf("%@ بعد %@", n.prayer.arabic(friday: engine.isFriday), AR.countdown(n.time.timeIntervalSinceNow)), action: nil, keyEquivalent: "")
         head.isEnabled = false
         menu.addItem(head)
+        if let cur = engine.current, Date() < prayerEnds(cur.prayer, adhan: cur.time),
+           !PrayerLog.prayed(on: cur.time, tz: engine.tz).contains(cur.prayer), !lock.isShowing {
+            let done = NSMenuItem(title: trf("صلّيت %@، سجّلها", cur.prayer.arabic(friday: engine.isFriday && cur.prayer == .dhuhr)),
+                                  action: #selector(confirmFromMenu), keyEquivalent: "")
+            done.target = self
+            menu.addItem(done)
+        }
         for p in Prayer.allCases {
             let t = engine.today[p].map { AR.time($0, tz: engine.tz, ampm: true) } ?? "—"
             let i = NSMenuItem(title: "\(p.arabic(friday: engine.isFriday))    \(t)", action: nil, keyEquivalent: "")
@@ -638,8 +804,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if want == .regular { NSApp.activate(ignoringOtherApps: true) }
     }
 
-    /// Clicking the Dock icon brings the open windows back to the front.
+    /// Clicking the Dock icon brings the open windows back to the front;
+    /// opening the app again with nothing open shows Settings.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if appWindows.isEmpty { settingsWindow.show() }
         for w in appWindows {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)

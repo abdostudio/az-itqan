@@ -105,16 +105,25 @@ final class LockModel: ObservableObject {
 
 enum LockEnd { case prayed, timeUp, snoozed, emergency }
 
-private final class KeyWindow: NSWindow {
+/// A non-activating panel: it sits over another app's full-screen space and takes clicks and keys
+/// without bringing AZ Itqan forward (activating made macOS switch spaces, leaving a screen nobody could press).
+private final class LockPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// The very first click presses the button, even if the panel wasn't the key window yet.
+private final class FirstClickHostingView<V: View>: NSHostingView<V> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 final class LockController {
     let model = LockModel()
     private var windows: [NSWindow] = []
     private var timer: Timer?
-    private var activeObserver: Any?
+    private var screenObserver: Any?
+    private var keyMonitor: Any?
+    private var escSince: Date?
     var onEnd: ((LockEnd) -> Void)?
     var isShowing: Bool { !windows.isEmpty }
 
@@ -153,40 +162,85 @@ final class LockController {
 
         if windows.isEmpty {
             model.appear = false
-            for (i, screen) in NSScreen.screens.enumerated() {
-                let w = KeyWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-                w.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
-                w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-                w.isOpaque = false
-                w.backgroundColor = .clear
-                w.hasShadow = false
-                w.isReleasedWhenClosed = false
-                let scale = LockView.scale(for: screen.frame.height)
-                let view = LockView(model: model, primary: i == 0, scale: scale) { [weak self] reason in self?.finish(reason) }
-                    .environment(\.layoutDirection, Lang.dir)
-                w.contentView = NSHostingView(rootView: view)
-                w.setFrame(screen.frame, display: true)
-                w.alphaValue = 0
-                w.orderFrontRegardless()
-                windows.append(w)
-            }
-            windows.first?.makeKeyAndOrderFront(nil)
+            buildWindows(fade: true)
+        }
+        startGuards()
+    }
+
+    /// One panel per screen, above everything including full-screen apps.
+    private func buildWindows(fade: Bool) {
+        for (i, screen) in NSScreen.screens.enumerated() {
+            let w = LockPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            w.isFloatingPanel = true
+            w.becomesKeyOnlyIfNeeded = false
+            w.hidesOnDeactivate = false
+            w.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
+            w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.hasShadow = false
+            w.isReleasedWhenClosed = false
+            w.animationBehavior = .none
+            let scale = LockView.scale(for: screen.frame.height)
+            let view = LockView(model: model, primary: i == 0, scale: scale) { [weak self] reason in self?.finish(reason) }
+                .environment(\.layoutDirection, Lang.dir)
+            w.contentView = FirstClickHostingView(rootView: view)
+            w.setFrame(screen.frame, display: true)
+            w.alphaValue = fade ? 0 : 1
+            w.orderFrontRegardless()
+            windows.append(w)
+        }
+        windows.first?.makeKey()
+        if fade {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.6
                 windows.forEach { $0.animator().alphaValue = 1 }
             }
         }
-        NSApp.activate(ignoringOtherApps: true)
-        NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableHideApplication]
+    }
 
-        activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
-                                                                object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.isShowing else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            self.windows.first?.makeKeyAndOrderFront(nil)
+    private func startGuards() {
+        // Keep the screen on top and typable (space changes, other apps grabbing focus).
+        // Nothing here unlocks by itself.
+        timer?.invalidate()
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.holdFront() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        if screenObserver == nil {
+            screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                    object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.isShowing else { return }
+                self.windows.forEach { $0.orderOut(nil) }
+                self.windows = []
+                self.buildWindows(fade: false)
+            }
         }
-        // No timer: the screen never unlocks by itself.
-        timer?.invalidate(); timer = nil
+        // A keyboard way out in case the pointer can't reach a button: hold Esc (same rule as the emergency button).
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] e in
+                guard let self, self.isShowing else { return e }
+                // ⌘Q/W/H/M must not reach the app hidden behind the prayer screen.
+                if e.modifierFlags.contains(.command), [12, 13, 4, 46].contains(e.keyCode) { return nil }
+                guard e.keyCode == 53, self.model.allowEmergency || self.model.isTest else { return e }
+                if e.type == .keyUp { self.escSince = nil; return nil }
+                let since = self.escSince ?? Date()
+                self.escSince = since
+                let need = self.model.isTest ? 0 : max(3, self.model.emergencyHold)
+                if Date().timeIntervalSince(since) >= need { self.escSince = nil; self.finish(.emergency) }
+                return nil
+            }
+        }
+    }
+
+    private func holdFront() {
+        guard isShowing else { return }
+        windows.forEach { $0.orderFrontRegardless() }
+        if !windows.contains(where: { $0.isKeyWindow }) { windows.first?.makeKey() }
+        // Held Esc without key repeat (some keyboards): check the physical key.
+        if let since = escSince {
+            if !CGEventSource.keyState(.combinedSessionState, key: 53) { escSince = nil }
+            else if Date().timeIntervalSince(since) >= max(3, model.emergencyHold) { escSince = nil; finish(.emergency) }
+        }
     }
 
     func finish(_ reason: LockEnd) {
@@ -198,8 +252,9 @@ final class LockController {
         default: break
         }
         timer?.invalidate(); timer = nil
-        if let o = activeObserver { NotificationCenter.default.removeObserver(o); activeObserver = nil }
-        NSApp.presentationOptions = []
+        if let o = screenObserver { NotificationCenter.default.removeObserver(o); screenObserver = nil }
+        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
+        escSince = nil
         let closing = windows
         windows = []
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -224,26 +279,26 @@ struct HoldButton: View {
     let title: String
     let holdingTitle: String
     var seconds: Double = 3
-    var tint: Color = AZ.lime
+    var tint: Color = Ink.accent
     var prominent = true
     let action: () -> Void
     @StateObject private var hold = HoldState()
 
     var body: some View {
         ZStack {
-            Capsule().fill(prominent ? Color.white.opacity(0.10) : tint.opacity(0.10))
+            Capsule().fill(prominent ? Ink.wash(0.10) : tint.opacity(0.10))
             GeometryReader { g in
-                Capsule().fill(prominent ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(tint.opacity(0.35)))
+                Capsule().fill(prominent ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(tint.opacity(0.35)))
                     .frame(width: max(0, g.size.width * hold.progress))
                     .frame(maxWidth: .infinity, alignment: .trailing) // fills right-to-left
             }
             Text(hold.progress > 0 ? holdingTitle : title)
                 .font(AZFont.ui(prominent ? 15 : 12, prominent ? .bold : .medium))
-                .foregroundColor(prominent ? (hold.progress > 0.5 ? AZ.navy : .white) : tint)
+                .foregroundColor(prominent ? (hold.progress > 0.5 ? Ink.onAccent : Ink.text) : tint)
         }
         .frame(width: prominent ? 320 : 190, height: prominent ? 50 : 36)
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(prominent ? AZ.lime.opacity(0.5) : tint.opacity(0.4), lineWidth: 0.8))
+        .overlay(Capsule().strokeBorder(prominent ? Ink.accent.opacity(0.5) : tint.opacity(0.4), lineWidth: 0.8))
         .environment(\.layoutDirection, .leftToRight)
         .contentShape(Capsule())
         .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, pressing: { pressing in
@@ -306,9 +361,9 @@ struct LockView: View {
                     VStack {
                         HStack {
                             Text(tr("تجربة · مش هتتسجل"))
-                                .font(AZFont.ui(12, .semibold)).foregroundColor(AZ.navy)
+                                .font(AZFont.ui(12, .semibold)).foregroundColor(Ink.onAccent)
                                 .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Capsule().fill(AZ.gold))
+                                .background(Capsule().fill(Ink.gold))
                             Spacer()
                         }
                         Spacer()
@@ -322,10 +377,10 @@ struct LockView: View {
                             Spacer()
                             Button { AdhanPlayer.shared.stop() } label: {
                                 HStack(spacing: 6) { Image(systemName: "speaker.slash.fill"); Text(tr("اسكت الأذان")) }
-                                    .font(AZFont.ui(12, .semibold)).foregroundColor(.white)
+                                    .font(AZFont.ui(12, .semibold)).foregroundColor(Ink.text)
                                     .padding(.horizontal, 14).padding(.vertical, 8)
-                                    .background(Capsule().fill(Color.white.opacity(0.10)))
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8))
+                                    .background(Capsule().fill(Ink.wash(0.10)))
+                                    .overlay(Capsule().strokeBorder(Ink.wash(0.18), lineWidth: 0.8))
                             }.buttonStyle(.plain)
                         }
                         Spacer()
@@ -344,21 +399,22 @@ struct LockView: View {
                 }
             }
         }
-        .foregroundColor(.white)
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .onAppear { withAnimation(.easeOut(duration: 0.9).delay(0.1)) { model.appear = true } }
     }
 
     private var background: some View {
         ZStack {
-            AZ.deepGradient
-            RadialGradient(colors: [AZ.royal.opacity(0.55), .clear], center: .center, startRadius: 10, endRadius: 620)
-            RadialGradient(colors: [AZ.lime.opacity(0.10), .clear], center: UnitPoint(x: 0.5, y: 0.32), startRadius: 0, endRadius: 360)
+            Ink.window
+            RadialGradient(colors: [IslandTheme.current.glow.opacity(Ink.light ? 0.10 : 0.45), .clear], center: .center, startRadius: 10, endRadius: 620)
+            RadialGradient(colors: [Ink.accent.opacity(0.10), .clear], center: UnitPoint(x: 0.5, y: 0.32), startRadius: 0, endRadius: 360)
             if model.prayer == .fajr {
                 // Fajr: a darker night with the dawn rising from the bottom.
-                Color.black.opacity(0.35)
+                Color.black.opacity(Ink.light ? 0 : 0.35)
                 LinearGradient(stops: [.init(color: .clear, location: 0.55),
-                                       .init(color: AZ.royal.opacity(0.25), location: 0.8),
-                                       .init(color: AZ.gold.opacity(0.22), location: 1)], startPoint: .top, endPoint: .bottom)
+                                       .init(color: IslandTheme.current.glow.opacity(0.22), location: 0.8),
+                                       .init(color: Ink.gold.opacity(0.22), location: 1)], startPoint: .top, endPoint: .bottom)
             }
         }
         .ignoresSafeArea()
@@ -368,7 +424,7 @@ struct LockView: View {
         ZStack {
             // The arch fades out at the bottom instead of ending on a hard edge.
             ZStack {
-                MihrabArch().fill(LinearGradient(colors: [Color.white.opacity(0.06), Color.white.opacity(0.015)], startPoint: .top, endPoint: .bottom))
+                MihrabArch().fill(LinearGradient(colors: [Ink.wash(0.06), Ink.wash(0.015)], startPoint: .top, endPoint: .bottom))
                 AccentBorder(shape: ArchInsettable(), width: 1.4)
             }
             .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
@@ -376,19 +432,19 @@ struct LockView: View {
             VStack(spacing: 14) {
                 Spacer(minLength: 84)
                 ZStack {
-                    Circle().fill(AZ.lime.opacity(0.12)).frame(width: 54, height: 54)
-                    Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundStyle(AZ.accentGradient)
+                    Circle().fill(Ink.accent.opacity(0.12)).frame(width: 54, height: 54)
+                    Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundStyle(Ink.accentGradient)
                 }
                 Text(model.note ?? tr("حان الآن موعد صلاة")).font(AZFont.ui(17, .medium))
-                    .foregroundColor(model.note == nil ? AZ.muted : AZ.gold)
+                    .foregroundColor(model.note == nil ? Ink.muted : Ink.gold)
                 Text(model.prayer.arabic(friday: model.friday))
                     .font(AZFont.thuluth(86))
-                    .foregroundStyle(LinearGradient(colors: [.white, AZ.lime], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: AZ.lime.opacity(0.25), radius: 18)
+                    .foregroundStyle(LinearGradient(colors: [Ink.text, Ink.accent], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: Ink.accent.opacity(0.25), radius: 18)
                     .padding(.top, -8)
-                Text(AR.time(model.adhanTime, tz: model.tz, ampm: true)).font(AZFont.ui(14, .medium)).foregroundColor(AZ.muted)
+                Text(AR.time(model.adhanTime, tz: model.tz, ampm: true)).font(AZFont.ui(14, .medium)).foregroundColor(Ink.muted)
                 ornament
-                Text(model.headline).font(AZFont.ui(18, .semibold)).foregroundColor(AZ.lime)
+                Text(model.headline).font(AZFont.ui(18, .semibold)).foregroundColor(Ink.accent)
                 Text(model.message.text)
                     .font(AZFont.naskh(30))
                     .multilineTextAlignment(.center)
@@ -396,7 +452,7 @@ struct LockView: View {
                     .frame(maxWidth: 520)
                     .fixedSize(horizontal: false, vertical: true)
                 if let s = model.message.source {
-                    Text(s).font(AZFont.ui(13)).foregroundColor(AZ.muted)
+                    Text(s).font(AZFont.ui(13)).foregroundColor(Ink.muted)
                 }
                 if model.prayer == .fajr { FajrSteps().frame(width: 420, height: 46).padding(.top, 4) }
                 countdown(left: left, total: total).padding(.top, 8)
@@ -410,27 +466,27 @@ struct LockView: View {
 
     private var ornament: some View {
         HStack(spacing: 10) {
-            LinearGradient(colors: [.clear, AZ.gold.opacity(0.7)], startPoint: .leading, endPoint: .trailing).frame(width: 90, height: 1)
-            AZSwoosh().fill(AZ.gold).frame(width: 20, height: 12)
-            LinearGradient(colors: [AZ.gold.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 90, height: 1)
+            LinearGradient(colors: [.clear, Ink.gold.opacity(0.7)], startPoint: .leading, endPoint: .trailing).frame(width: 90, height: 1)
+            AZSwoosh().fill(Ink.gold).frame(width: 20, height: 12)
+            LinearGradient(colors: [Ink.gold.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 90, height: 1)
         }
     }
 
     private func countdown(left: TimeInterval, total: TimeInterval) -> some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.1), lineWidth: 5)
+            Circle().stroke(Ink.wash(0.1), lineWidth: 5)
             Circle().trim(from: 0, to: CGFloat(max(0, left) / total))
-                .stroke(AngularGradient(colors: [AZ.violet, AZ.lime, AZ.violet], center: .center),
+                .stroke(AngularGradient(colors: [Ink.violet, Ink.accent, Ink.violet], center: .center),
                         style: StrokeStyle(lineWidth: 5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 1), value: left)
             VStack(spacing: 2) {
                 if left > 0 {
-                    Text(AR.clock(left)).font(AZFont.ui(26, .bold).monospacedDigit()).foregroundColor(AZ.lime)
-                    Text(tr("قوم اتوضّى")).font(AZFont.ui(10)).foregroundColor(AZ.muted)
+                    Text(AR.clock(left)).font(AZFont.ui(26, .bold).monospacedDigit()).foregroundColor(Ink.accent)
+                    Text(tr("قوم اتوضّى")).font(AZFont.ui(10)).foregroundColor(Ink.muted)
                 } else {
-                    Image(systemName: "figure.stand").font(.system(size: 26)).foregroundColor(AZ.lime)
-                    Text(tr("صلّيت؟ أكّد تحت")).font(AZFont.ui(10)).foregroundColor(AZ.muted)
+                    Image(systemName: "figure.stand").font(.system(size: 26)).foregroundColor(Ink.accent)
+                    Text(tr("صلّيت؟ أكّد تحت")).font(AZFont.ui(10)).foregroundColor(Ink.muted)
                 }
             }
         }
@@ -448,9 +504,9 @@ struct LockView: View {
                     Text(waitDone > 0 ? trf("صلّيت (متاح بعد %@)", AR.clock(waitDone)) : tr("صلّيت، الحمد لله"))
                 }
                 .font(AZFont.ui(15, .bold))
-                .foregroundColor(AZ.navy)
+                .foregroundColor(Ink.onAccent)
                 .padding(.horizontal, 24).padding(.vertical, 12)
-                .background(Capsule().fill(waitDone > 0 ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(AZ.accentGradient)))
+                .background(Capsule().fill(waitDone > 0 ? AnyShapeStyle(Ink.wash(0.3)) : AnyShapeStyle(Ink.accentGradient)))
             }
             .buttonStyle(.plain)
 
@@ -465,19 +521,19 @@ struct LockView: View {
                 if model.allowEmergency {
                     HoldButton(title: model.emergencyHold > 2 ? trf("طوارئ حقيقية (اضغط %@ ثواني)", AR.num(Int(model.emergencyHold))) : tr("طوارئ حقيقية (اضغط مطوّل)"),
                                holdingTitle: tr("استمر…"), seconds: model.emergencyHold,
-                               tint: Color(hex: 0xFFB4A6), prominent: false) { onEnd(.emergency) }
+                               tint: Ink.tint(0xFFB4A6), prominent: false) { onEnd(.emergency) }
                 }
             }
             .font(AZFont.ui(12, .medium))
-            .foregroundColor(AZ.muted.opacity(0.85))
+            .foregroundColor(Ink.muted.opacity(0.85))
 
             if model.showBuddy {
                 EmptyView()       // make room for the QR card
             } else if model.canSnooze(at: now) {
                 Text(trf("التأجيل مرة واحدة بس، ولحد %@ دقايق", AR.num(model.snoozeMinutes)))
-                    .font(AZFont.ui(11)).foregroundColor(AZ.muted.opacity(0.6))
+                    .font(AZFont.ui(11)).foregroundColor(Ink.muted.opacity(0.6))
             } else {
-                Text(tr("مفيش تأجيل… قوم صلّي دلوقتي")).font(AZFont.ui(11)).foregroundColor(AZ.muted.opacity(0.6))
+                Text(tr("مفيش تأجيل… قوم صلّي دلوقتي")).font(AZFont.ui(11)).foregroundColor(Ink.muted.opacity(0.6))
             }
 
             // Prayer buddy: a small button that reveals the QR code for the phone.
@@ -492,10 +548,10 @@ struct LockView: View {
                             Text(Buddy.name.isEmpty ? tr("صلّي مع صاحبك") : trf("صلّي مع %@", Buddy.name))
                                 .font(AZFont.ui(12, .medium))
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(Ink.text)
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(Capsule().fill(AZ.violet.opacity(0.2)))
-                        .overlay(Capsule().strokeBorder(Color(hex: 0x7FA8FF).opacity(0.5), lineWidth: 0.6))
+                        .background(Capsule().fill(Ink.violet.opacity(0.2)))
+                        .overlay(Capsule().strokeBorder(Ink.sky.opacity(0.5), lineWidth: 0.6))
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)
@@ -510,50 +566,50 @@ struct LockView: View {
         VStack(spacing: 16) { content() }
             .padding(34)
             .frame(width: 600)
-            .background(RoundedRectangle(cornerRadius: 26).fill(AZ.night.opacity(0.92)))
-            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8))
+            .background(RoundedRectangle(cornerRadius: 26).fill(Ink.light ? Color.white.opacity(0.97) : (IslandTheme.current.id == "az" ? AZ.night : IslandTheme.current.mid).opacity(0.94)))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Ink.wash(0.12), lineWidth: 0.8))
     }
 
     private func snoozeSheet(now: Date) -> some View {
         let wait = model.snoozeUnlockAt.timeIntervalSince(now)
         return sheet {
-            Image(systemName: "hourglass").font(.system(size: 26)).foregroundColor(AZ.lime)
+            Image(systemName: "hourglass").font(.system(size: 26)).foregroundColor(Ink.accent)
             Text(tr("مفيش حاجة أهم من الصلاة دلوقتي")).font(AZFont.ui(22, .bold))
             VStack(spacing: 4) {
                 Text(model.snoozeLine.text)
                 if let s = model.snoozeLine.source { Text(s) }
             }
-            .font(AZFont.ui(15)).foregroundColor(AZ.muted).multilineTextAlignment(.center)
+            .font(AZFont.ui(15)).foregroundColor(Ink.muted).multilineTextAlignment(.center)
             VStack(spacing: 2) {
                 Text(model.snoozeHadith.text)
-                    .font(AZFont.naskh(22)).foregroundColor(.white.opacity(0.92)).multilineTextAlignment(.center)
+                    .font(AZFont.naskh(22)).foregroundColor(Ink.text.opacity(0.92)).multilineTextAlignment(.center)
                 if let src = model.snoozeHadith.source {
-                    Text(src).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                    Text(src).font(AZFont.ui(11)).foregroundColor(Ink.muted)
                 }
             }
             .padding(.top, 4)
             HStack(spacing: 12) {
                 Button { model.back() } label: {
                     HStack(spacing: 7) { Image(systemName: "figure.stand"); Text(tr("هقوم أصلّي")) }
-                        .font(AZFont.ui(15, .bold)).foregroundColor(AZ.navy)
+                        .font(AZFont.ui(15, .bold)).foregroundColor(Ink.onAccent)
                         .padding(.horizontal, 24).padding(.vertical, 12)
-                        .background(Capsule().fill(AZ.accentGradient))
+                        .background(Capsule().fill(Ink.accentGradient))
                 }
                 .buttonStyle(.plain)
                 Button { if wait <= 0 { onEnd(.snoozed) } } label: {
                     Text(wait > 0 ? trf("أأجّل %@ دقايق (استنى %@)", AR.num(model.snoozeMinutes), AR.num(Int(ceil(wait))))
                                   : trf("أأجّل %@ دقايق", AR.num(model.snoozeMinutes)))
                         .font(AZFont.ui(13, .semibold))
-                        .foregroundColor(AZ.muted.opacity(wait > 0 ? 0.5 : 1))
+                        .foregroundColor(Ink.muted.opacity(wait > 0 ? 0.5 : 1))
                         .padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(Capsule().fill(Color.white.opacity(0.06)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+                        .background(Capsule().fill(Ink.wash(0.06)))
+                        .overlay(Capsule().strokeBorder(Ink.wash(0.14), lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
             }
             .padding(.top, 8)
             Text(model.snoozesLeft <= 1 ? tr("ده التأجيل الوحيد في الصلاة دي") : trf("باقي %@ تأجيل في الصلاة دي", AR.num(model.snoozesLeft)))
-                .font(AZFont.ui(11)).foregroundColor(AZ.muted.opacity(0.7))
+                .font(AZFont.ui(11)).foregroundColor(Ink.muted.opacity(0.7))
         }
     }
 
@@ -561,8 +617,8 @@ struct LockView: View {
         sheet {
             Text(trf("الحمد لله… صلّيت %@", model.prayer.arabic(friday: model.friday))).font(AZFont.naskh(36))
             VStack(spacing: 3) {
-                Text(model.proofDua.text).font(AZFont.naskh(22)).foregroundColor(AZ.gold).multilineTextAlignment(.center)
-                if let s = model.proofDua.source { Text(s).font(AZFont.ui(11)).foregroundColor(AZ.muted) }
+                Text(model.proofDua.text).font(AZFont.naskh(22)).foregroundColor(Ink.gold).multilineTextAlignment(.center)
+                if let s = model.proofDua.source { Text(s).font(AZFont.ui(11)).foregroundColor(Ink.muted) }
             }
             ReflectCard(model: model)
             HoldButton(title: trf("اضغط ٣ ثواني: «%@»", model.pledge), holdingTitle: tr("تقبّل الله…"), seconds: 3) {
@@ -572,20 +628,20 @@ struct LockView: View {
                 ForEach(Prayer.fard, id: \.self) { p in
                     let done = model.todayDone.contains(p)
                     VStack(spacing: 4) {
-                        Circle().fill(done ? AnyShapeStyle(AZ.lime) : AnyShapeStyle(Color.white.opacity(0.12)))
-                            .overlay(Circle().strokeBorder(p == model.prayer ? AZ.lime : .clear, lineWidth: 1.2))
+                        Circle().fill(done ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.wash(0.12)))
+                            .overlay(Circle().strokeBorder(p == model.prayer ? Ink.accent : .clear, lineWidth: 1.2))
                             .frame(width: 12, height: 12)
-                        Text(p.arabic()).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                        Text(p.arabic(friday: model.friday)).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
                     }
                 }
             }
             .padding(.top, 4)
             Text(model.streak > 0 ? trf("%@ أيام متتالية ما فاتتكش صلاة — الحمد لله", AR.num(model.streak))
                                   : tr("ابدأ سلسلتك النهارده… خمس صلوات في وقتها"))
-                .font(AZFont.ui(12.5, .semibold)).foregroundColor(AZ.lime)
-            Text(tr("السجل ده على جهازك بس، ومحدش بيشوفه غيرك")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted.opacity(0.7))
+                .font(AZFont.ui(12.5, .semibold)).foregroundColor(Ink.accent)
+            Text(tr("السجل ده على جهازك بس، ومحدش بيشوفه غيرك")).font(AZFont.ui(10.5)).foregroundColor(Ink.muted.opacity(0.7))
             Button { model.back() } label: { Text(tr("لسه هصلّي")).underline() }
-                .buttonStyle(.plain).font(AZFont.ui(12)).foregroundColor(AZ.muted)
+                .buttonStyle(.plain).font(AZFont.ui(12)).foregroundColor(Ink.muted)
         }
     }
 
@@ -594,7 +650,7 @@ struct LockView: View {
     private var footer: some View {
         HStack(alignment: .center, spacing: 14) {
             if primary {
-                AZMark(letterColor: .white, slashColor: AZ.lime).frame(width: 46, height: 32)
+                AZMark(letterColor: Ink.text, slashColor: Ink.accent).frame(width: 46, height: 32)
             } else {
                 Color.clear.frame(width: 46, height: 32)
             }
@@ -603,12 +659,12 @@ struct LockView: View {
                 PalestineFlag().frame(width: 30, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("لا تنسَ فلسطين في سجودك")).font(AZFont.ui(12, .semibold))
-                    Text(model.palestine.text).font(AZFont.ui(12)).foregroundColor(AZ.muted).lineLimit(1)
+                    Text(model.palestine.text).font(AZFont.ui(12)).foregroundColor(Ink.muted).lineLimit(1)
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.6))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Ink.wash(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.wash(0.1), lineWidth: 0.6))
             Spacer()
             Color.clear.frame(width: 46, height: 46)
         }
@@ -630,9 +686,9 @@ struct ReflectCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(title, systemImage: icon).font(AZFont.ui(13.5, .semibold)).foregroundColor(AZ.lime)
+                Label(title, systemImage: icon).font(AZFont.ui(13.5, .semibold)).foregroundColor(Ink.accent)
                 Spacer()
-                Text(tr("اختياري · بيتحفظ في يومياتك")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                Text(tr("اختياري · بيتحفظ في يومياتك")).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
             }
             if model.reflect == .read {
                 ToggleChips(items: ShortSurahs.chips, selected: Set(model.reflectSurahs)) { n in
@@ -641,19 +697,19 @@ struct ReflectCard: View {
             }
             Group {
                 if RenderMode.offscreen {
-                    Text(hint).foregroundColor(AZ.muted).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(hint).foregroundColor(Ink.muted).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     TextField(hint, text: $model.reflectText).textFieldStyle(.plain).rtlField()
                 }
             }
             .font(AZFont.ui(13))
             .padding(9)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AZ.line, lineWidth: 0.6))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Ink.wash(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.line, lineWidth: 0.6))
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AZ.line, lineWidth: 0.6))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Ink.wash(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Ink.line, lineWidth: 0.6))
     }
     private var title: String {
         switch model.reflect {
@@ -694,18 +750,18 @@ struct FajrSteps: View {
                         let b = brightness(t - Double(i) * Self.step)
                         let x = startX + (mihrabX - startX) * CGFloat(i) / CGFloat(count) * 0.85
                         Capsule()
-                            .fill(b > 0.6 ? AZ.lime : AZ.gold)
+                            .fill(b > 0.6 ? Ink.accent : Ink.gold)
                             .frame(width: mini ? 9 : 16, height: mini ? 5 : 9)
                             .rotationEffect(.degrees(Lang.en ? 0 : 180))
                             .opacity(b)
-                            .shadow(color: AZ.lime.opacity(b > 0.6 ? 0.8 : 0), radius: 6)
+                            .shadow(color: Ink.accent.opacity(b > 0.6 ? 0.8 : 0), radius: 6)
                             .position(x: x, y: h / 2 + (i % 2 == 0 ? (mini ? -3 : -6) : (mini ? 4 : 8)))
                     }
                     let lit = t >= Double(count) * Self.step && t < Double(count) * Self.step + 1.8
                     MihrabMini()
-                        .stroke(AZ.gold, lineWidth: 1.6)
+                        .stroke(Ink.gold, lineWidth: 1.6)
                         .frame(width: mini ? 14 : 26, height: mini ? 19 : 34)
-                        .shadow(color: AZ.gold.opacity(lit ? 0.9 : 0.2), radius: lit ? 12 : 3)
+                        .shadow(color: Ink.gold.opacity(lit ? 0.9 : 0.2), radius: lit ? 12 : 3)
                         .position(x: mihrabX, y: h / 2)
                 }
             }
@@ -743,15 +799,15 @@ struct PrayerTipCard: View {
         HStack(spacing: 10) {
             PrayerFigure(motion: PrayerGuide.motions[index % PrayerGuide.motions.count]).frame(width: 74, height: 70)
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.title).font(AZFont.ui(11.5, .bold)).foregroundColor(AZ.gold)
-                Text(t.tip).font(AZFont.ui(13, .semibold)).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
-                Text(t.source).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
+                Text(t.title).font(AZFont.ui(11.5, .bold)).foregroundColor(Ink.gold)
+                Text(t.tip).font(AZFont.ui(13, .semibold)).foregroundColor(Ink.text).fixedSize(horizontal: false, vertical: true)
+                Text(t.source).font(AZFont.ui(9.5)).foregroundColor(Ink.muted)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(width: 340)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(hex: 0x3BC79A).opacity(0.4), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Ink.wash(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Ink.tint(0x3BC79A).opacity(0.4), lineWidth: 1))
     }
 }

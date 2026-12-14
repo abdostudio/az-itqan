@@ -35,6 +35,7 @@ final class PrayerEngine: ObservableObject {
     var onUmrah: (() -> Void)?
     var onAdhkar: ((MorningEvening.Kind) -> Void)?
     var onWird: (() -> Void)?
+    var onLastHour: (() -> Void)?
     var onSadaqa: (() -> Void)?
     var onNafl: ((Nafl) -> Void)?
     var onRahim: ((UUID?, Msg) -> Void)?
@@ -127,6 +128,13 @@ final class PrayerEngine: ObservableObject {
     }
 
     var isFriday: Bool { calendar.component(.weekday, from: now) == 6 }
+    /// The Friday card's window: from Thursday's Asr until the Friday prayer.
+    var fridayWindow: Bool {
+        let day = calendar.component(.weekday, from: now)
+        if day == 5, let asr = today[.asr] { return now >= asr }
+        if day == 6, let jumuah = today[.dhuhr] { return now < jumuah }
+        return false
+    }
 
     var fastingToday: [FastingDay] { Fasting.reasons(for: now, hijriAdjust: settings.hijriAdjust) }
     var fastingTomorrow: [FastingDay] {
@@ -221,6 +229,12 @@ final class PrayerEngine: ObservableObject {
         if isFriday, let dh = today[.dhuhr], now >= dh.addingTimeInterval(3600), let asr = today[.asr], now < asr,
            UmrahStore.shared.cost > 0, UmrahStore.shared.saved < UmrahStore.shared.cost, mark("umrah") {
             onUmrah?()
+        }
+
+        // Friday's last hour before Maghrib, when du'a is hoped to be answered.
+        if isFriday, FridayStore.shared.remindLastHour, let m = today[.maghrib],
+           now >= m.addingTimeInterval(-3600), now < m.addingTimeInterval(-10 * 60), mark("ijaba") {
+            onLastHour?()
         }
 
         // Fasting reminder: the evening before, 20 minutes after Maghrib.

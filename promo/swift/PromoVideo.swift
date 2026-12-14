@@ -163,7 +163,7 @@ struct PromoFrame: View {
 
     // MARK: 2 — logo reveal (strong): light streak → letters wipe up in 3D → slash slices in with a trail,
     // impact flash + shockwave + camera shake → light sweep → title tracks in.
-    private var scene2: some View {
+    var scene2: some View {
         let lt = t - 6
         let streak = M.p(lt, 0.0, 0.45)
         let wipe = M.out(M.p(lt, 0.25, 0.55))
@@ -450,26 +450,6 @@ struct PromoFrame: View {
 
 extension View {
     func wrapMacBook() -> some View { MacBookMockup { self } }
-
-    func glass3D(yaw: Double, pitch: Double, gloss: Double, radius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return self
-            .overlay(
-                LinearGradient(stops: [.init(color: .clear, location: 0.0),
-                                       .init(color: .white.opacity(0.07), location: 0.42),
-                                       .init(color: .white.opacity(0.20), location: 0.5),
-                                       .init(color: .white.opacity(0.05), location: 0.58),
-                                       .init(color: .clear, location: 1.0)],
-                               startPoint: UnitPoint(x: gloss - 0.7, y: 0), endPoint: UnitPoint(x: gloss + 0.7, y: 1))
-                    .clipShape(shape).blendMode(.screen)
-            )
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), Color(hex: 0x7FA8FF).opacity(0.35), .white.opacity(0.06)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
-            .shadow(color: AZ.royal.opacity(0.45), radius: 70, y: 10)
-            .shadow(color: .black.opacity(0.7), radius: 40, y: 40)
-            .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
-            .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-    }
 }
 
 // MARK: - Mac screen mock with the real notch + lock

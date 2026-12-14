@@ -12,6 +12,7 @@ APP="dist/AZ Itqan.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R Resources/adhan "$APP/Contents/Resources/adhan"
+cp Resources/hadith.json "$APP/Contents/Resources/"  # HadeethEnc.com, shown with attribution
 cp -R Resources/fonts "$APP/Contents/Resources/fonts"   # Amiri Quran for the share cards
 lipo -create .build/release/AZSalah "$X86_BIN" -output "$APP/Contents/MacOS/AZSalah"
 [[ "$(lipo -archs "$APP/Contents/MacOS/AZSalah")" == "x86_64 arm64" ]] || { echo "!! build is not universal"; exit 1; }

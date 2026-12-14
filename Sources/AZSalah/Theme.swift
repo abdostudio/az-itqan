@@ -150,7 +150,7 @@ struct AccentBorder<S: InsettableShape>: View {
     let shape: S
     var width: CGFloat = 1.2
     var body: some View {
-        shape.strokeBorder(LinearGradient(colors: [AZ.lime.opacity(0.8), AZ.violet.opacity(0.6), AZ.royal.opacity(0.25)],
+        shape.strokeBorder(LinearGradient(colors: [Ink.accent.opacity(0.8), Ink.violet.opacity(0.6), AZ.royal.opacity(0.25)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: width)
             .allowsHitTesting(false)
     }
@@ -186,9 +186,9 @@ struct NotchShape: InsettableShape {
     var topFlare: CGFloat = 6
     var insetAmount: CGFloat = 0
 
-    var animatableData: CGFloat {
-        get { radius }
-        set { radius = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(radius, topFlare) }
+        set { radius = newValue.first; topFlare = newValue.second }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -198,15 +198,24 @@ struct NotchShape: InsettableShape {
         let f = min(topFlare, r.width / 4)
         let L = r.minX + f, R = r.maxX - f
         let rad = min(radius, r.height / 2, (R - L) / 2)
+        // Long, eased curves (the tangent and the curvature both change gradually), so the island pours
+        // out of the screen edge instead of being a box with rounded corners.
+        let drop = min(f * 1.35, r.height * 0.45)                  // how far down each shoulder reaches
+        let c = max(0, min(rad * 1.3, r.height - drop, (R - L) / 2))  // how far each bottom corner reaches
+        let k: CGFloat = 0.36
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: L, y: r.minY + f), control: CGPoint(x: L, y: r.minY))
-        p.addLine(to: CGPoint(x: L, y: r.maxY - rad))
-        p.addQuadCurve(to: CGPoint(x: L + rad, y: r.maxY), control: CGPoint(x: L, y: r.maxY))
-        p.addLine(to: CGPoint(x: R - rad, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: R, y: r.maxY - rad), control: CGPoint(x: R, y: r.maxY))
-        p.addLine(to: CGPoint(x: R, y: r.minY + f))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: R, y: r.minY))
+        p.addCurve(to: CGPoint(x: L, y: r.minY + drop),
+                   control1: CGPoint(x: r.minX + f * 0.66, y: r.minY), control2: CGPoint(x: L, y: r.minY + drop * k))
+        p.addLine(to: CGPoint(x: L, y: r.maxY - c))
+        p.addCurve(to: CGPoint(x: L + c, y: r.maxY),
+                   control1: CGPoint(x: L, y: r.maxY - c * k), control2: CGPoint(x: L + c * k, y: r.maxY))
+        p.addLine(to: CGPoint(x: R - c, y: r.maxY))
+        p.addCurve(to: CGPoint(x: R, y: r.maxY - c),
+                   control1: CGPoint(x: R - c * k, y: r.maxY), control2: CGPoint(x: R, y: r.maxY - c * k))
+        p.addLine(to: CGPoint(x: R, y: r.minY + drop))
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.minY),
+                   control1: CGPoint(x: R, y: r.minY + drop * k), control2: CGPoint(x: r.maxX - f * 0.66, y: r.minY))
         p.closeSubpath()
         return p
     }

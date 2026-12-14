@@ -111,7 +111,7 @@ struct RahimNotch: View {
                 case .main:
                     if let p = person {
                         let d = store.daysSince(p)
-                        CardUI.row(icon: "person.2.fill", tint: Color(hex: 0x7FA8FF), title: tr("صلة الرحم"), titleColor: AZ.lime,
+                        CardUI.row(icon: "person.2.fill", tint: Ink.sky, title: tr("صلة الرحم"), titleColor: Ink.accent,
                                    text: d.map { $0 >= 2 ? trf("بقالك %@ يوم مكلّمتش %@… %@", AR.num($0), p.name, idea) : trf("النهارده دور %@… %@", p.name, idea) }
                                         ?? trf("النهارده دور %@… %@", p.name, idea),
                                    source: "\(msg.text)\(msg.source.map { " — \($0)" } ?? "")")
@@ -126,7 +126,7 @@ struct RahimNotch: View {
                             CardUI.link(tr("مش النهارده")) { store.skipToday(p.id); finish(.skip) }
                         }
                     } else {
-                        CardUI.row(icon: "person.2.fill", tint: Color(hex: 0x7FA8FF), title: tr("صلة الرحم"), titleColor: AZ.lime,
+                        CardUI.row(icon: "person.2.fill", tint: Ink.sky, title: tr("صلة الرحم"), titleColor: Ink.accent,
                                    text: msg.text, source: msg.source)
                         CardUI.bar {
                             CardUI.pill(tr("هكلّم حد النهارده"), "phone", primary: true) { finish(.done) }
@@ -135,18 +135,18 @@ struct RahimNotch: View {
                         }
                     }
                 case .done:
-                    CardUI.row(icon: "checkmark.seal.fill", tint: AZ.lime, title: nil, titleColor: .clear,
+                    CardUI.row(icon: "checkmark.seal.fill", tint: Ink.accent, title: nil, titleColor: .clear,
                                text: tr("ما شاء الله… ربنا يبارك فيكم"), source: tr("وصلت رحمك، ربنا يوصلك"))
                 case .later:
-                    CardUI.row(icon: "moon.fill", tint: AZ.violet, title: nil, titleColor: .clear,
+                    CardUI.row(icon: "moon.fill", tint: Ink.violet, title: nil, titleColor: .clear,
                                text: tr("تمام… هنفكّرك بالليل إن شاء الله"), source: nil)
                 case .skip:
-                    CardUI.row(icon: "heart.fill", tint: Color(hex: 0x7FA8FF), title: nil, titleColor: .clear,
+                    CardUI.row(icon: "heart.fill", tint: Ink.sky, title: nil, titleColor: .clear,
                                text: tr("ولا يهمك… بكرة إن شاء الله"), source: nil)
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 10)
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
             Spacer(minLength: 0)
         }
     }
@@ -168,46 +168,43 @@ final class RahimFlow: ObservableObject {
 /// Shared pieces for the action cards in the notch (sadaqa, family ties).
 enum CardUI {
     static func row(icon: String, tint: Color, title: String?, titleColor: Color, text: String, source: String?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 9) {
             ZStack {
-                RoundedRectangle(cornerRadius: 11).fill(tint.opacity(0.14))
-                Image(systemName: icon).font(.system(size: 16)).foregroundColor(tint)
+                RoundedRectangle(cornerRadius: 8).fill(tint.opacity(0.14))
+                Image(systemName: icon).font(.system(size: 12)).foregroundColor(tint)
             }
-            .frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 3) {
-                if let title { Text(title).font(AZFont.ui(11.5, .semibold)).foregroundColor(titleColor) }
-                Text(text).font(AZFont.ui(14.5, .semibold)).lineLimit(2).minimumScaleFactor(0.8)
+            .frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                if let title { Text(title).font(AZFont.ui(10, .bold)).foregroundColor(titleColor) }
+                Text(text).font(AZFont.ui(12, .medium)).lineLimit(2).minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                if let source { Text(source).font(AZFont.ui(10.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.8) }
+                if let source { Text(source).font(AZFont.ui(9)).foregroundColor(Ink.muted).lineLimit(1).minimumScaleFactor(0.8) }
             }
             Spacer(minLength: 0)
         }
     }
 
     static func bar<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        VStack(spacing: 10) {
-            Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5)
-            HStack(spacing: 8) { c() }
-        }
-        .padding(.top, 12)
+        HStack(spacing: 7) { c() }
+            .padding(.top, 7)
     }
 
     static func pill(_ title: String, _ icon: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 10, weight: .bold))
-                Text(title).font(AZFont.ui(11.5, primary ? .bold : .medium))
+                Image(systemName: icon).font(.system(size: 9, weight: .bold))
+                Text(title).font(AZFont.ui(10.5, primary ? .bold : .medium))
             }
-            .foregroundColor(primary ? AZ.navy : .white)
-            .padding(.horizontal, 13).padding(.vertical, 6)
-            .background(Capsule().fill(primary ? AnyShapeStyle(AZ.lime) : AnyShapeStyle(AZ.violet.opacity(0.18))))
-            .overlay(Capsule().strokeBorder(primary ? Color.clear : Color(hex: 0x7FA8FF).opacity(0.45), lineWidth: 0.6))
+            .foregroundColor(primary ? Ink.onAccent : Ink.text)
+            .padding(.horizontal, 11).padding(.vertical, 4)
+            .background(Capsule().fill(primary ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.violet.opacity(0.18))))
+            .overlay(Capsule().strokeBorder(primary ? Color.clear : Ink.sky.opacity(0.45), lineWidth: 0.6))
         }
         .buttonStyle(.plain)
     }
 
     static func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).font(AZFont.ui(11)).foregroundColor(AZ.muted) }.buttonStyle(.plain)
+        Button(action: action) { Text(title).font(AZFont.ui(11)).foregroundColor(Ink.muted) }.buttonStyle(.plain)
     }
 }
 
@@ -230,20 +227,20 @@ struct RahimSettings: View {
                     }
                     .font(AZFont.ui(12))
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.06)))
                     .frame(width: 170)
                     Picker("", selection: $p.everyDays) {
                         ForEach(RahimStore.frequencies, id: \.0) { Text($0.1).tag($0.0) }
                     }.labelsHidden().frame(width: 110)
-                    Text(lastText(p)).font(AZFont.ui(10.5)).foregroundColor(AZ.muted).frame(width: 90, alignment: .leading)
+                    Text(lastText(p)).font(AZFont.ui(10.5)).foregroundColor(Ink.muted).frame(width: 90, alignment: .leading)
                     Button { store.markContacted(p.id) } label: { Image(systemName: "checkmark.circle") }
-                        .buttonStyle(.plain).foregroundColor(AZ.lime).help(tr("كلّمته النهارده"))
+                        .buttonStyle(.plain).foregroundColor(Ink.accent).help(tr("كلّمته النهارده"))
                     Button { store.remove(p.id) } label: { Image(systemName: "trash") }
-                        .buttonStyle(.plain).foregroundColor(AZ.muted)
+                        .buttonStyle(.plain).foregroundColor(Ink.muted)
                 }
             }
             Button { store.add() } label: { Label(tr("ضيف حد من أهلك"), systemImage: "plus.circle.fill") }
-            Text(tr("الأسماء دي على جهازك بس، ومحدش بيشوفها غيرك.")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+            Text(tr("الأسماء دي على جهازك بس، ومحدش بيشوفها غيرك.")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
         }
     }
 
@@ -255,11 +252,18 @@ struct RahimSettings: View {
 
 // MARK: - Notch tab (next to اليوم / التقرير / العطاء)
 
-final class RahimDraft: ObservableObject { @Published var name = ""; @Published var every = 7 }
+/// Kept for the life of the app, so a half-typed name survives the island closing.
+final class RahimDraft: ObservableObject {
+    static let shared = RahimDraft()
+    @Published var name = ""
+    @Published var every = 7
+}
 
 struct RahimTab: View {
     @ObservedObject var store: RahimStore
-    @StateObject private var draft = RahimDraft()
+    @ObservedObject private var draft = RahimDraft.shared
+    @ObservedObject private var manage = NotchManage.shared
+    @ObservedObject private var settings = AppSettings.shared
     /// Only encouraging lines here (no «قاطع» warnings) — this card should feel warm.
     @StateObject private var line = LineHolder(msg: RahimStore.rotator.pick(RahimStore.hadith.filter {
         $0.text != tr("لا يدخل الجنة قاطع")
@@ -267,30 +271,89 @@ struct RahimTab: View {
     }))
 
     var body: some View {
+        if manage.tab == 3 { setup } else { overview }
+    }
+
+    /// Everything about family ties, edited right here in the island.
+    private var setup: some View {
+        VStack(spacing: 8) {
+            ManageHeader(tab: 3, title: tr("أهلك ومواعيدهم"))
+            if store.people.isEmpty {
+                Text(tr("ضيف اللي عاوز تفتكر تكلّمهم… أمك، أبوك، أخواتك، خالتك")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+            } else if store.people.count > 5 && !RenderMode.offscreen {
+                ScrollView { editList }.frame(height: 186)
+            } else {
+                editList
+            }
+            addRow
+            HStack(spacing: 6) {
+                ManageChip(title: tr("تذكير بالمواعيد"), on: settings.rahimReminders, tint: IslandTheme.section(3)) { settings.rahimReminders.toggle() }
+                ManageChip(title: tr("تذكير كل جمعة"), on: settings.rahimWeekly, tint: IslandTheme.section(3)) { settings.rahimWeekly.toggle() }
+                ManageChip(title: tr("معايدة رمضان والعيدين"), on: settings.rahimSeasons, tint: IslandTheme.section(3)) { settings.rahimSeasons.toggle() }
+            }
+            Text(tr("الأسماء دي على جهازك بس، ومحدش بيشوفها غيرك.")).font(AZFont.ui(9)).foregroundColor(Ink.muted.opacity(0.8))
+        }
+    }
+
+    private var editList: some View {
+        VStack(spacing: 5) {
+            ForEach($store.people) { $p in
+                HStack(spacing: 8) {
+                    Group {
+                        if RenderMode.offscreen { Text(p.name.isEmpty ? tr("الاسم") : p.name).frame(maxWidth: .infinity, alignment: .leading) }
+                        else { TextField(tr("الاسم (ماما، خالي، جدتي…)"), text: $p.name).textFieldStyle(.plain).rtlField() }
+                    }
+                    .font(AZFont.ui(12, .semibold))
+                    Menu {
+                        ForEach(RahimStore.frequencies, id: \.0) { f in Button(f.1) { p.everyDays = f.0 } }
+                    } label: {
+                        Text(RahimStore.frequencies.first { $0.0 == p.everyDays }?.1 ?? "").font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Ink.wash(0.09)))
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { store.remove(p.id) } } label: {
+                        Image(systemName: "trash").font(.system(size: 11)).foregroundColor(Color(hex: 0xFF9E8A))
+                            .frame(width: 22, height: 22).background(Circle().fill(Ink.wash(0.07)))
+                    }.buttonStyle(.plain).help(tr("امسح"))
+                }
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 11).fill(Ink.card))
+            }
+        }
+    }
+
+    private var overview: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "person.2.fill").font(.system(size: 14)).foregroundColor(AZ.gold)
-                    .frame(width: 32, height: 32).background(Circle().fill(AZ.gold.opacity(0.14)))
+                Image(systemName: "person.2.fill").font(.system(size: 14)).foregroundColor(Ink.gold)
+                    .frame(width: 32, height: 32).background(Circle().fill(Ink.gold.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     let n = store.contacted(lastDays: 7)
                     Text(n == 0 ? tr("مين من أهلك هتكلّمه النهارده؟") : trf("وصلت %@ من أهلك الأسبوع ده… ما شاء الله", AR.num(n)))
                         .font(AZFont.ui(12.5, .semibold))
-                    Text(line.msg.text + (line.msg.source.map { " · \($0)" } ?? "")).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(line.msg.text + (line.msg.source.map { " · \($0)" } ?? "")).font(AZFont.ui(9.5)).foregroundColor(Ink.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                ManageButton(tab: 3)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [AZ.gold.opacity(0.12), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Ink.gold.opacity(0.12), Ink.wash(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.5))
 
             let people = store.people.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
             if people.isEmpty {
-                Text(tr("ضيف اللي عاوز تفتكر تكلّمهم… أمك، أبوك، أخواتك، خالتك")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                Text(tr("ضيف اللي عاوز تفتكر تكلّمهم… أمك، أبوك، أخواتك، خالتك")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
             } else {
                 VStack(spacing: 5) {
                     ForEach(people.sorted { overdue($0) > overdue($1) }.prefix(4)) { r in row(r) }
+                }
+                if people.count > 4 {
+                    Button { manage.open(3) } label: {
+                        Text(trf("شوف الكل (%@)", AR.num(people.count))).font(AZFont.ui(10.5, .semibold)).foregroundColor(IslandTheme.section(3))
+                    }.buttonStyle(.plain)
                 }
             }
             addRow
@@ -303,45 +366,50 @@ struct RahimTab: View {
         let days = store.daysSince(r)
         let due = overdue(r) >= 0
         return HStack(spacing: 8) {
-            Circle().fill(due ? AZ.gold : AZ.lime).frame(width: 7, height: 7)
+            Circle().fill(due ? Ink.gold : Ink.accent).frame(width: 7, height: 7)
             Text(r.name).font(AZFont.ui(12, .semibold)).lineLimit(1)
             Text(days.map { $0 == 0 ? tr("كلّمته النهارده") : trf("من %@ يوم", AR.num($0)) } ?? tr("لسه"))
-                .font(AZFont.ui(10)).foregroundColor(due ? AZ.gold : AZ.muted)
+                .font(AZFont.ui(10)).foregroundColor(due ? Ink.gold : Ink.muted)
             Spacer(minLength: 4)
             if days != 0 {
                 Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { store.markContacted(r.id) } } label: {
-                    Text(tr("وصلته ✓")).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.navy)
+                    Text(tr("وصلته ✓")).font(AZFont.ui(10.5, .bold)).foregroundColor(Ink.onAccent)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(AZ.accentGradient))
+                        .background(Capsule().fill(Ink.accentGradient))
                 }.buttonStyle(.plain)
             } else {
-                Text(tr("تقبّل الله")).font(AZFont.ui(10.5, .semibold)).foregroundColor(AZ.lime)
+                Text(tr("تقبّل الله")).font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.accent)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 11).fill(AZ.cardGradient))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(AZ.line, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: 11).fill(Ink.card))
+        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Ink.line, lineWidth: 0.5))
     }
 
     private var addRow: some View {
         HStack(spacing: 6) {
             Group {
-                if RenderMode.offscreen { Text(tr("اسم جديد…")).foregroundColor(AZ.muted).frame(maxWidth: .infinity, alignment: .leading) }
+                if RenderMode.offscreen { Text(tr("اسم جديد…")).foregroundColor(Ink.muted).frame(maxWidth: .infinity, alignment: .leading) }
                 else { TextField(tr("اسم جديد…"), text: $draft.name).textFieldStyle(.plain).rtlField().onSubmit(add) }
             }
             .font(AZFont.ui(11.5))
             .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Ink.wash(0.07)))
+            if RenderMode.offscreen {
+                Text(RahimStore.frequencies.first { $0.0 == draft.every }?.1 ?? "").font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Ink.wash(0.09)))
+            } else {
             Menu {
                 ForEach(RahimStore.frequencies, id: \.0) { f in Button(f.1) { draft.every = f.0 } }
             } label: {
-                Text(RahimStore.frequencies.first { $0.0 == draft.every }?.1 ?? "").font(AZFont.ui(10.5, .semibold)).foregroundColor(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.white.opacity(0.09)))
+                Text(RahimStore.frequencies.first { $0.0 == draft.every }?.1 ?? "").font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Ink.wash(0.09)))
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
             Button(action: add) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundColor(AZ.navy)
-                    .frame(width: 24, height: 24).background(Circle().fill(AZ.accentGradient))
+                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundColor(Ink.onAccent)
+                    .frame(width: 24, height: 24).background(Circle().fill(Ink.accentGradient))
             }.buttonStyle(.plain)
         }
     }

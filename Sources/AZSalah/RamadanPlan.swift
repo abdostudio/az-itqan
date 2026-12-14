@@ -103,7 +103,7 @@ final class RamadanWindowController {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .darkAqua)
+            w.appearance = Ink.appearance
             w.animationBehavior = .none
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: view)
@@ -111,6 +111,7 @@ final class RamadanWindowController {
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
     }
 }
@@ -122,14 +123,14 @@ struct RamadanPlanView: View {
         let inRamadan = RamadanPlan.isRamadan(adjust: adjust)
         let days = RamadanPlan.daysUntil(adjust: adjust)
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
-            RadialGradient(colors: [AZ.gold.opacity(0.12), .clear], center: UnitPoint(x: 0.5, y: 0.08), startRadius: 0, endRadius: 280)
+            Ink.window.ignoresSafeArea()
+            RadialGradient(colors: [Ink.gold.opacity(0.12), .clear], center: UnitPoint(x: 0.5, y: 0.08), startRadius: 0, endRadius: 280)
             VStack(alignment: .leading, spacing: 14) {
                 // Header
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(AZ.gold.opacity(0.15))
-                        Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundColor(AZ.gold)
+                        Circle().fill(Ink.gold.opacity(0.15))
+                        Image(systemName: "moon.stars.fill").font(.system(size: 20)).foregroundColor(Ink.gold)
                     }
                     .frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 3) {
@@ -137,13 +138,13 @@ struct RamadanPlanView: View {
                         Text(inRamadan
                              ? trf("رمضان كريم… اليوم %@ من رمضان", AR.num(RamadanPlan.dayOfRamadan(adjust: adjust) ?? 1))
                              : trf("رمضان بعد %@ يوم إن شاء الله", AR.num(days)))
-                            .font(AZFont.ui(12.5)).foregroundColor(AZ.gold)
+                            .font(AZFont.ui(12.5)).foregroundColor(Ink.gold)
                     }
                     Spacer()
                 }
 
                 Text(inRamadan ? tr("علّم على اللي عملته… وكمّل في الباقي") : tr("اكتب نيّتك من دلوقتي، والأداة هتفكّرك بيها أول ما رمضان ييجي."))
-                    .font(AZFont.ui(12)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(12)).foregroundColor(Ink.muted)
 
                 // Quick add
                 HStack(spacing: 8) {
@@ -152,12 +153,12 @@ struct RamadanPlanView: View {
                         .textFieldStyle(.plain)
                         .font(AZFont.ui(13.5))
                         .padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.07)))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AZ.lime.opacity(0.35), lineWidth: 0.8))
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Ink.wash(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.accent.opacity(0.35), lineWidth: 0.8))
                         .onSubmit { plan.addDraft() }
                     Button { plan.addDraft() } label: {
-                        Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundColor(AZ.navy)
-                            .frame(width: 38, height: 38).background(Circle().fill(AZ.accentGradient))
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundColor(Ink.onAccent)
+                            .frame(width: 38, height: 38).background(Circle().fill(Ink.accentGradient))
                     }.buttonStyle(.plain)
                 }
 
@@ -168,27 +169,27 @@ struct RamadanPlanView: View {
                 ScrollView {
                     VStack(spacing: 6) {
                         if plan.goals.isEmpty {
-                            Text(tr("لسه مفيش أهداف… ابدأ بواحد صغير")).font(AZFont.ui(12)).foregroundColor(AZ.muted)
+                            Text(tr("لسه مفيش أهداف… ابدأ بواحد صغير")).font(AZFont.ui(12)).foregroundColor(Ink.muted)
                                 .frame(maxWidth: .infinity).padding(.vertical, 24)
                         }
                         ForEach(plan.goals) { g in
                             HStack(spacing: 10) {
                                 Button { plan.toggle(g) } label: {
                                     Image(systemName: g.done ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 17)).foregroundColor(g.done ? AZ.lime : AZ.muted)
+                                        .font(.system(size: 17)).foregroundColor(g.done ? Ink.accent : Ink.muted)
                                 }.buttonStyle(.plain)
                                 Text(g.text).font(AZFont.ui(13.5, .medium))
-                                    .strikethrough(g.done, color: AZ.muted)
-                                    .foregroundColor(g.done ? AZ.muted : .white)
+                                    .strikethrough(g.done, color: Ink.muted)
+                                    .foregroundColor(g.done ? Ink.muted : Ink.text)
                                 Spacer()
                                 Button { plan.remove(g) } label: {
-                                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(AZ.muted)
-                                        .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.06)))
+                                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(Ink.muted)
+                                        .frame(width: 22, height: 22).background(Circle().fill(Ink.wash(0.06)))
                                 }.buttonStyle(.plain)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(AZ.cardGradient))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AZ.line, lineWidth: 0.5))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Ink.card))
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.line, lineWidth: 0.5))
                         }
                     }
                 }
@@ -198,11 +199,12 @@ struct RamadanPlanView: View {
                     Spacer()
                     Text(tr("محفوظة على جهازك بس"))
                 }
-                .font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                .font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
             }
             .padding(.horizontal, 24).padding(.top, 36).padding(.bottom, 18)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .frame(width: 480, height: 600)
     }
 }
@@ -219,9 +221,9 @@ struct FlowChips: View {
                         Image(systemName: "plus").font(.system(size: 8.5, weight: .bold))
                         Text(s)
                     }
-                    .font(AZFont.ui(11, .medium)).foregroundColor(AZ.lime)
+                    .font(AZFont.ui(11, .medium)).foregroundColor(Ink.accent)
                     .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(Capsule().fill(AZ.lime.opacity(0.10)))
+                    .background(Capsule().fill(Ink.accent.opacity(0.10)))
                 }.buttonStyle(.plain)
             }
         }

@@ -111,7 +111,7 @@ struct PrayerFigure: View {
 
     private func figure(_ ctx: GraphicsContext, _ q: Pose, _ pt: (CGPoint) -> CGPoint, _ s: CGFloat, offset: CGFloat, glowBack: Bool, alpha: Double) {
         func P(_ k: String) -> CGPoint { var c = pt(q[k]!); c.x += offset * s; return c }
-        let white = Color.white.opacity(alpha), lime = Color(hex: 0xD4FF24)
+        let white = Ink.wash(alpha), lime = Color(hex: 0xD4FF24)
         func line(_ a: String, _ b: String, _ w: CGFloat, _ c: Color) {
             ctx.stroke(Path { $0.move(to: P(a)); $0.addLine(to: P(b)) }, with: .color(c), style: StrokeStyle(lineWidth: max(2.2, w * s * 1.7), lineCap: .round))
         }

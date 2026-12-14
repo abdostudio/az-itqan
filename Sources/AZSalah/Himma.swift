@@ -43,8 +43,24 @@ final class HifzStore: ObservableObject {
 
     func logToday() {
         guard !doneToday else { return }
+        d.set(memorized, forKey: "hifz.before")
         memorized = min(total, memorized + pagesPerDay)
         lastDay = JournalStore.dayKey(Date())
+    }
+
+    /// Takes back today's «حفظت».
+    func undoToday() {
+        guard doneToday else { return }
+        // Without a saved figure (marked by an older build) subtract today's portion.
+        memorized = d.object(forKey: "hifz.before") != nil ? d.double(forKey: "hifz.before") : max(0, memorized - pagesPerDay)
+        d.removeObject(forKey: "hifz.before")
+        lastDay = ""
+    }
+
+    /// Start over: no plan and nothing memorised.
+    func reset() {
+        goal = ""; months = 12; memorized = 0; lastDay = ""
+        d.removeObject(forKey: "hifz.before")
     }
 
     var finishDate: Date? {
@@ -68,6 +84,7 @@ final class UmrahStore: ObservableObject {
     }
 
     var progress: Double { cost > 0 ? min(1, saved / cost) : 0 }
+    func reset() { cost = 0; saved = 0; monthly = 0 }
     var monthsLeft: Int? {
         guard cost > 0, monthly > 0 else { return nil }
         return Int(ceil(max(0, cost - saved) / monthly))
@@ -85,10 +102,15 @@ struct HimmaTab: View {
     @ObservedObject var umrah = UmrahStore.shared
     @ObservedObject var zakat = ZakatStore.shared
 
+    @ObservedObject private var manage = NotchManage.shared
+
     var body: some View {
         VStack(spacing: 8) {
-            hifzCard
-            umrahCard
+            WirdPanel(settings: AppSettings.shared)
+            if manage.tab != 4 {
+                hifzCard
+                umrahCard
+            }
         }
     }
 
@@ -98,41 +120,43 @@ struct HimmaTab: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(tr("خطة حفظ القرآن"), systemImage: "book.closed.fill").font(AZFont.ui(12.5, .semibold))
             HStack(spacing: 6) {
-                Text(tr("عاوز أحفظ")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                Text(tr("عاوز أحفظ")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                 menu(HifzStore.goals.first { $0.id == hifz.goal }?.title ?? tr("اختار"),
                      HifzStore.goals.map { g in (g.title, { hifz.goal = g.id }) })
-                Text(tr("في")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                Text(tr("في")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                 menu(HifzStore.durations.first { $0.months == hifz.months }?.title ?? "",
                      HifzStore.durations.map { m in (m.title, { hifz.months = m.months }) })
                 Spacer(minLength: 0)
             }
             if hifz.hasPlan {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(tr("وردك كل يوم:")).font(AZFont.ui(12)).foregroundColor(AZ.muted)
-                    Text(linesText(hifz.linesPerDay)).font(AZFont.ui(16, .bold)).foregroundColor(AZ.lime)
+                    Text(tr("وردك كل يوم:")).font(AZFont.ui(12)).foregroundColor(Ink.muted)
+                    Text(linesText(hifz.linesPerDay)).font(AZFont.ui(16, .bold)).foregroundColor(Ink.accent)
                     Spacer(minLength: 4)
                     Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hifz.logToday() } } label: {
                         Text(hifz.doneToday ? tr("حفظت النهارده ✓") : tr("حفظت وردي النهارده"))
-                            .font(AZFont.ui(10.5, .bold)).foregroundColor(hifz.doneToday ? AZ.lime : AZ.navy)
+                            .font(AZFont.ui(10.5, .bold)).foregroundColor(hifz.doneToday ? Ink.accent : Ink.onAccent)
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(hifz.doneToday ? AnyShapeStyle(Color.white.opacity(0.08)) : AnyShapeStyle(AZ.accentGradient)))
+                            .background(Capsule().fill(hifz.doneToday ? AnyShapeStyle(Ink.wash(0.08)) : AnyShapeStyle(Ink.accentGradient)))
                     }.buttonStyle(.plain).disabled(hifz.doneToday)
+                    if hifz.doneToday { UndoLink { hifz.undoToday() } }
                 }
-                bar(hifz.progress, AZ.accentGradient)
+                bar(hifz.progress, Ink.accentGradient)
                 HStack {
                     Text(trf("حفظت %@ من %@ صفحة", AR.num(Int(hifz.memorized)), AR.num(Int(hifz.total))))
                     Spacer()
-                    if let f = hifz.finishDate { Text(trf("هتختم إن شاء الله في %@", monthYear(f))).foregroundColor(AZ.gold) }
+                    if let f = hifz.finishDate { Text(trf("هتختم إن شاء الله في %@", monthYear(f))).foregroundColor(Ink.gold) }
                 }
-                .font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                .font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
+                HStack { Spacer(); ResetLink { hifz.reset() } }
             } else {
                 Text(tr("اختار عاوز تحفظ إيه وفي قد إيه… والأداة تحسبلك وردك كل يوم"))
-                    .font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [AZ.lime.opacity(0.08), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Ink.accent.opacity(0.08), Ink.wash(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.5))
     }
 
     /// «٦ أسطر» / «صفحة و٣ أسطر» / «٢ صفحة» (15 lines per page).
@@ -149,44 +173,45 @@ struct HimmaTab: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(tr("حصّالة العمرة"), systemImage: "building.columns.fill").font(AZFont.ui(12.5, .semibold))
             HStack(spacing: 6) {
-                Text(tr("العمرة هتكلّف")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                Text(tr("العمرة هتكلّف")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                 money($umrah.cost)
-                Text(tr("ومعايا")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                Text(tr("ومعايا")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                 money($umrah.saved)
-                Text(tr("وهحوّش كل شهر")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                Text(tr("وهحوّش كل شهر")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                 money($umrah.monthly)
                 Spacer(minLength: 0)
             }
             if umrah.cost > 0 {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "airplane").foregroundColor(AZ.gold)
+                    Image(systemName: "airplane").foregroundColor(Ink.gold)
                     if umrah.saved >= umrah.cost {
-                        Text(tr("المبلغ اكتمل… جاهز للعمرة، تقبّل الله")).font(AZFont.ui(13, .bold)).foregroundColor(AZ.lime)
+                        Text(tr("المبلغ اكتمل… جاهز للعمرة، تقبّل الله")).font(AZFont.ui(13, .bold)).foregroundColor(Ink.accent)
                     } else if let eta = umrah.eta, let m = umrah.monthsLeft {
-                        Text(trf("هتطلع العمرة إن شاء الله في %@", monthYear(eta))).font(AZFont.ui(13, .bold)).foregroundColor(AZ.gold)
-                        Text(trf("(بعد %@ شهر)", AR.num(m))).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                        Text(trf("هتطلع العمرة إن شاء الله في %@", monthYear(eta))).font(AZFont.ui(13, .bold)).foregroundColor(Ink.gold)
+                        Text(trf("(بعد %@ شهر)", AR.num(m))).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
                     } else {
-                        Text(tr("اكتب هتحوّش كام كل شهر… ونقولك إمتى تطلع إن شاء الله")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                        Text(tr("اكتب هتحوّش كام كل شهر… ونقولك إمتى تطلع إن شاء الله")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
                     }
                     Spacer(minLength: 4)
                     if umrah.monthly > 0 && umrah.saved < umrah.cost {
                         Button { withAnimation { umrah.saved += umrah.monthly } } label: {
-                            Text(tr("حوّشت مبلغ الشهر")).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.navy)
+                            Text(tr("حوّشت مبلغ الشهر")).font(AZFont.ui(10.5, .bold)).foregroundColor(Ink.onAccent)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(Capsule().fill(LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing)))
+                                .background(Capsule().fill(Ink.goldGradient))
                         }.buttonStyle(.plain)
                     }
                 }
-                bar(umrah.progress, LinearGradient(colors: [AZ.gold, AZ.lime], startPoint: .leading, endPoint: .trailing))
+                bar(umrah.progress, Ink.goldGradient)
                 Text(trf("معاك %@٪ من المبلغ · باقي %@ %@", AR.num(Int(umrah.progress * 100)), ZakatStore.money(max(0, umrah.cost - umrah.saved)), zakat.currency))
-                    .font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
+                HStack { Spacer(); ResetLink { umrah.reset() } }
             } else {
-                Text(tr("اكتب تكلفة العمرة تقريبًا… والأداة تحسبلك إمتى تطلع")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                Text(tr("اكتب تكلفة العمرة تقريبًا… والأداة تحسبلك إمتى تطلع")).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [AZ.gold.opacity(0.10), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Ink.gold.opacity(0.10), Ink.wash(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.5))
     }
 
     private func money(_ v: Binding<Double>) -> some View {
@@ -197,7 +222,7 @@ struct HimmaTab: View {
         .font(AZFont.ui(12, .semibold).monospacedDigit())
         .frame(width: 70)
         .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.09)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.09)))
     }
 
     // MARK: pieces
@@ -205,27 +230,32 @@ struct HimmaTab: View {
     private func bar<S: ShapeStyle>(_ p: Double, _ fill: S) -> some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().fill(Ink.wash(0.08))
                 Capsule().fill(fill).frame(width: max(6, g.size.width * p))
             }
         }
         .frame(height: 5)
     }
 
-    private func menu(_ title: String, _ items: [(String, () -> Void)]) -> some View {
+    @ViewBuilder private func menu(_ title: String, _ items: [(String, () -> Void)]) -> some View {
+        if RenderMode.offscreen {
+            Text(title).font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
+                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Ink.wash(0.09)))
+        } else {
         Menu {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in Button(it.0, action: it.1) }
         } label: {
-            Text(title).font(AZFont.ui(10.5, .semibold)).foregroundColor(.white)
+            Text(title).font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Capsule().fill(Color.white.opacity(0.09)))
+                .background(Capsule().fill(Ink.wash(0.09)))
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        }
     }
 
     private func field(_ title: String, _ value: Binding<Double>) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(AZFont.ui(9.5)).foregroundColor(AZ.muted)
+            Text(title).font(AZFont.ui(9.5)).foregroundColor(Ink.muted)
             Group {
                 if RenderMode.offscreen {
                     Text(value.wrappedValue == 0 ? tr("٠") : ZakatStore.money(value.wrappedValue))
@@ -236,7 +266,7 @@ struct HimmaTab: View {
             .font(AZFont.ui(11.5, .semibold).monospacedDigit())
             .padding(.horizontal, 7).padding(.vertical, 3)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.08)))
         }
     }
 }

@@ -18,21 +18,21 @@ struct ModePicker: View {
         return Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { settings.strictMode = strict; settings.modeChosen = true } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 7) {
-                    Image(systemName: icon).foregroundColor(strict ? AZ.gold : AZ.lime)
+                    Image(systemName: icon).foregroundColor(strict ? Ink.gold : Ink.accent)
                     Text(title).font(AZFont.ui(compact ? 14 : 16, .bold))
                     Spacer()
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundColor(on ? AZ.lime : AZ.muted)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundColor(on ? Ink.accent : Ink.muted)
                 }
                 if !compact {
                     ForEach(lines, id: \.self) { l in
-                        Text("• " + l).font(AZFont.ui(11.5)).foregroundColor(AZ.muted).fixedSize(horizontal: false, vertical: true)
+                        Text("• " + l).font(AZFont.ui(11.5)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(on ? (strict ? AZ.gold : AZ.lime).opacity(0.12) : Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? (strict ? AZ.gold : AZ.lime) : AZ.line, lineWidth: on ? 1.2 : 0.6))
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? (strict ? Ink.gold : Ink.accent).opacity(0.12) : Ink.wash(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? (strict ? Ink.gold : Ink.accent) : Ink.line, lineWidth: on ? 1.2 : 0.6))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -47,10 +47,10 @@ struct ModeChip: View {
                 Image(systemName: settings.strictMode ? "flame.fill" : "leaf.fill").font(.system(size: 9.5))
                 Text(settings.strictMode ? tr("مُلتزم") : tr("لايت")).font(AZFont.ui(10.5, .bold))
             }
-            .foregroundColor(settings.strictMode ? AZ.gold : AZ.lime)
+            .foregroundColor(settings.strictMode ? Ink.gold : Ink.accent)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill((settings.strictMode ? AZ.gold : AZ.lime).opacity(0.12)))
-            .overlay(Capsule().strokeBorder((settings.strictMode ? AZ.gold : AZ.lime).opacity(0.4), lineWidth: 0.6))
+            .background(Capsule().fill((settings.strictMode ? Ink.gold : Ink.accent).opacity(0.12)))
+            .overlay(Capsule().strokeBorder((settings.strictMode ? Ink.gold : Ink.accent).opacity(0.4), lineWidth: 0.6))
         }
         .buttonStyle(.plain)
         .help(tr("وضع شاشة الصلاة — دوس عشان تغيّره"))
@@ -67,12 +67,13 @@ final class ModeWindowController {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 430),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
-            w.isMovableByWindowBackground = true; w.appearance = NSAppearance(named: .darkAqua)
+            w.isMovableByWindowBackground = true; w.appearance = Ink.appearance
             w.animationBehavior = .none; w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: view)
             w.center(); window = w
         }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
     }
 }
@@ -82,10 +83,10 @@ struct ModeWelcome: View {
     let done: () -> Void
     var body: some View {
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
+            Ink.window.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 Text(tr("أهلًا بيك في إتقان")).font(AZFont.ui(22, .bold))
-                Text(tr("اختار إزاي شاشة الصلاة تتعامل معاك… وتقدر تغيّره في أي وقت.")).font(AZFont.ui(12.5)).foregroundColor(AZ.muted)
+                Text(tr("اختار إزاي شاشة الصلاة تتعامل معاك… وتقدر تغيّره في أي وقت.")).font(AZFont.ui(12.5)).foregroundColor(Ink.muted)
                 ModePicker(settings: settings)
                 if !Lang.en {
                     HStack {
@@ -98,14 +99,15 @@ struct ModeWelcome: View {
                     settings.modeChosen = true
                     done()
                 } label: {
-                    Text(tr("يلا نبدأ")).font(AZFont.ui(14, .bold)).foregroundColor(AZ.navy)
+                    Text(tr("يلا نبدأ")).font(AZFont.ui(14, .bold)).foregroundColor(Ink.onAccent)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(Capsule().fill(AZ.accentGradient))
+                        .background(Capsule().fill(Ink.accentGradient))
                 }.buttonStyle(.plain)
             }
             .padding(28)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .frame(width: 560, height: 430)
     }
 }

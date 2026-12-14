@@ -121,61 +121,102 @@ final class ZakatStore: ObservableObject {
 struct GivingTab: View {
     @ObservedObject var sadaqa = SadaqaLog.shared
     @ObservedObject var zakat = ZakatStore.shared
+    @ObservedObject private var manage = NotchManage.shared
+    @ObservedObject private var settings = AppSettings.shared
     let adjust: Int
     @StateObject private var line = LineHolder(msg: SadaqaLog.rotator.pick(SadaqaLog.motivation))
 
     var body: some View {
+        if manage.tab == 2 { setup } else { overview }
+    }
+
+    private var setup: some View {
+        VStack(spacing: 8) {
+            ManageHeader(tab: 2, title: tr("إعداد العطاء"))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("تذكير بالصدقة")).font(AZFont.ui(11.5, .semibold)).foregroundColor(Ink.gold)
+                HStack(spacing: 6) {
+                    ForEach([("daily", tr("كل يوم (بعد الظهر)")), ("friday", tr("كل جمعة")), ("off", tr("مقفول"))], id: \.0) { v in
+                        ManageChip(title: v.1, on: settings.sadaqaReminder == v.0, tint: Ink.gold) { settings.sadaqaReminder = v.0 }
+                    }
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Ink.card))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("الزكاة")).font(AZFont.ui(11.5, .semibold)).foregroundColor(Ink.gold)
+                HStack(spacing: 8) {
+                    Text(tr("ميعاد زكاتك:")).font(AZFont.ui(11))
+                    ZakatDueMenus(zakat: zakat)
+                    Spacer(minLength: 0)
+                    Text(tr("العملة")).font(AZFont.ui(11))
+                    Group {
+                        if RenderMode.offscreen { Text(zakat.currency) }
+                        else { TextField(tr("العملة"), text: $zakat.currency).textFieldStyle(.plain).rtlField() }
+                    }
+                    .font(AZFont.ui(11.5, .semibold)).frame(width: 54)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.09)))
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Ink.card))
+        }
+    }
+
+    private var overview: some View {
         VStack(spacing: 8) {
             // Sadaqa
             HStack(spacing: 10) {
-                Image(systemName: "hands.and.sparkles.fill").font(.system(size: 15)).foregroundColor(AZ.gold)
-                    .frame(width: 32, height: 32).background(Circle().fill(AZ.gold.opacity(0.14)))
+                Image(systemName: "hands.and.sparkles.fill").font(.system(size: 15)).foregroundColor(Ink.gold)
+                    .frame(width: 32, height: 32).background(Circle().fill(Ink.gold.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sadaqa.gave() ? tr("طلّعت صدقة النهارده ✓ تقبّل الله") : tr("صدقة النهارده")).font(AZFont.ui(12.5, .semibold))
                     Text(line.msg.text + (line.msg.source.map { " · \($0)" } ?? ""))
-                        .font(AZFont.ui(9.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.8)
+                        .font(AZFont.ui(9.5)).foregroundColor(Ink.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Text(trf("%@/٧ أيام", AR.num(sadaqa.count(lastDays: 7))))
-                    .font(AZFont.ui(10, .semibold)).foregroundColor(AZ.gold)
+                    .font(AZFont.ui(10, .semibold)).foregroundColor(Ink.gold)
                 Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { sadaqa.markGiven(!sadaqa.gave()) } } label: {
                     Text(sadaqa.gave() ? tr("تراجع") : tr("طلّعت ✓")).font(AZFont.ui(10.5, .bold))
-                        .foregroundColor(sadaqa.gave() ? AZ.muted : AZ.navy)
+                        .foregroundColor(sadaqa.gave() ? Ink.muted : Ink.onAccent)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(sadaqa.gave() ? AnyShapeStyle(Color.white.opacity(0.08)) : AnyShapeStyle(AZ.accentGradient)))
+                        .background(Capsule().fill(sadaqa.gave() ? AnyShapeStyle(Ink.wash(0.08)) : AnyShapeStyle(Ink.accentGradient)))
                 }.buttonStyle(.plain)
+                ManageButton(tab: 2)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [AZ.gold.opacity(0.12), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Ink.gold.opacity(0.12), Ink.wash(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.5))
 
             // Zakat calculator
             VStack(alignment: .leading, spacing: 7) {
-                Label(tr("حاسبة الزكاة"), systemImage: "scalemass.fill").font(AZFont.ui(12.5, .semibold)).foregroundColor(.white)
+                Label(tr("حاسبة الزكاة"), systemImage: "scalemass.fill").font(AZFont.ui(12.5, .semibold)).foregroundColor(Ink.text)
                 // Zakat date, right at the top so it's easy to set and see.
                 HStack(spacing: 6) {
-                    Text(tr("ميعاد زكاتك:")).font(AZFont.ui(11, .semibold)).foregroundColor(AZ.gold)
+                    Text(tr("ميعاد زكاتك:")).font(AZFont.ui(11, .semibold)).foregroundColor(Ink.gold)
                     ZakatDueMenus(zakat: zakat)
                     Spacer(minLength: 4)
                     if let n = zakat.daysUntilDue(adjust: adjust) {
                         Text(n == 0 ? tr("ميعاد زكاتك النهارده") : trf("بعد %@ يوم إن شاء الله", AR.num(n)))
-                            .font(AZFont.ui(10.5, .semibold)).foregroundColor(AZ.lime)
+                            .font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.accent)
                     } else {
-                        Text(tr("اختار اليوم والشهر الهجري")).font(AZFont.ui(10)).foregroundColor(AZ.muted)
+                        Text(tr("اختار اليوم والشهر الهجري")).font(AZFont.ui(10)).foregroundColor(Ink.muted)
                     }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 9).fill(AZ.gold.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 9).fill(Ink.gold.opacity(0.08)))
                 ZakatEasyInput(zakat: zakat)
                 HStack(spacing: 6) {
                     if zakat.goldPrice <= 0 {
-                        Text(tr("اكتب سعر جرام الدهب عشان نحسب النصاب")).foregroundColor(AZ.muted)
+                        Text(tr("اكتب سعر جرام الدهب عشان نحسب النصاب")).foregroundColor(Ink.muted)
                     } else if zakat.reachesNisab {
-                        Text(tr("زكاتك:")).foregroundColor(AZ.muted)
-                        Text("\(ZakatStore.money(zakat.zakat)) \(zakat.currency)").font(AZFont.ui(14, .bold)).foregroundColor(AZ.lime)
-                        Text(trf("· ٢٫٥٪ من %@", ZakatStore.money(zakat.total))).foregroundColor(AZ.muted)
+                        Text(tr("زكاتك:")).foregroundColor(Ink.muted)
+                        Text("\(ZakatStore.money(zakat.zakat)) \(zakat.currency)").font(AZFont.ui(14, .bold)).foregroundColor(Ink.accent)
+                        Text(trf("· ٢٫٥٪ من %@", ZakatStore.money(zakat.total))).foregroundColor(Ink.muted)
                     } else {
-                        Text(trf("مالك أقل من النصاب (%@ %@)… مفيش زكاة", ZakatStore.money(zakat.nisab), zakat.currency)).foregroundColor(AZ.muted)
+                        Text(trf("مالك أقل من النصاب (%@ %@)… مفيش زكاة", ZakatStore.money(zakat.nisab), zakat.currency)).foregroundColor(Ink.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -183,17 +224,17 @@ struct GivingTab: View {
                 .lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(AZ.cardGradient))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Ink.card))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.5))
 
             Text(tr("حساب تقريبي على نصاب الدهب (٨٥ جرام). في الحالات الخاصة اسأل أهل العلم."))
-                .font(AZFont.ui(9)).foregroundColor(AZ.muted.opacity(0.8))
+                .font(AZFont.ui(9)).foregroundColor(Ink.muted.opacity(0.8))
         }
     }
 
     private func field(_ title: String, _ value: Binding<Double>) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(AZFont.ui(9.5)).foregroundColor(AZ.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(AZFont.ui(9.5)).foregroundColor(Ink.muted).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 2)
             Group {
                 if RenderMode.offscreen {
@@ -207,7 +248,7 @@ struct GivingTab: View {
                 .multilineTextAlignment(.leading)
                 .frame(width: 78)
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.08)))
         }
     }
 }
@@ -229,18 +270,18 @@ struct ZakatEasyInput: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) {
-                Text(tr("عندك إيه؟")).font(AZFont.ui(10.5, .semibold)).foregroundColor(AZ.muted)
+                Text(tr("عندك إيه؟")).font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.muted)
                 ForEach(Array(kinds.enumerated()), id: \.offset) { i, k in
                     let on = pick.kind == i
                     Button { withAnimation(.easeOut(duration: 0.15)) { pick.kind = i } } label: {
                         HStack(spacing: 4) {
                             Image(systemName: k.1).font(.system(size: 9.5))
                             Text(k.0).font(AZFont.ui(10.5, on ? .bold : .medium)).lineLimit(1)
-                            if k.2 > 0 { Circle().fill(on ? AZ.navy : AZ.lime).frame(width: 5, height: 5) }
+                            if k.2 > 0 { Circle().fill(on ? Ink.onAccent : Ink.accent).frame(width: 5, height: 5) }
                         }
-                        .foregroundColor(on ? AZ.navy : .white)
+                        .foregroundColor(on ? Ink.onAccent : Ink.text)
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.white.opacity(0.07))))
+                        .background(Capsule().fill(on ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Ink.wash(0.07))))
                     }.buttonStyle(.plain)
                 }
             }
@@ -251,8 +292,8 @@ struct ZakatEasyInput: View {
                     Menu {
                         ForEach([24, 21, 18], id: \.self) { k in Button(trf("عيار %@", AR.num(k))) { pick.karat = k } }
                     } label: {
-                        Text(trf("عيار %@", AR.num(pick.karat))).font(AZFont.ui(10.5, .semibold)).foregroundColor(.white)
-                            .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.white.opacity(0.09)))
+                        Text(trf("عيار %@", AR.num(pick.karat))).font(AZFont.ui(10.5, .semibold)).foregroundColor(Ink.text)
+                            .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Ink.wash(0.09)))
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     amount(tr("الوزن"), pick.karat == 24 ? $zakat.gold24 : pick.karat == 21 ? $zakat.gold21 : $zakat.gold18, unit: tr("جرام"))
@@ -269,7 +310,7 @@ struct ZakatEasyInput: View {
 
     private func amount(_ title: String, _ v: Binding<Double>, unit: String) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(AZFont.ui(10)).foregroundColor(AZ.muted).lineLimit(1).fixedSize()
+            Text(title).font(AZFont.ui(10)).foregroundColor(Ink.muted).lineLimit(1).fixedSize()
             Group {
                 if RenderMode.offscreen { Text(v.wrappedValue == 0 ? tr("٠") : ZakatStore.money(v.wrappedValue)) }
                 else { TextField(tr("٠"), value: v, format: .number).textFieldStyle(.plain).rtlField() }
@@ -277,8 +318,8 @@ struct ZakatEasyInput: View {
             .font(AZFont.ui(12, .semibold).monospacedDigit())
             .frame(minWidth: 70, maxWidth: 110)
             .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
-            Text(unit).font(AZFont.ui(9.5)).foregroundColor(AZ.muted).lineLimit(1).fixedSize()
+            .background(RoundedRectangle(cornerRadius: 7).fill(Ink.wash(0.08)))
+            Text(unit).font(AZFont.ui(9.5)).foregroundColor(Ink.muted).lineLimit(1).fixedSize()
         }
     }
 }
@@ -288,27 +329,35 @@ struct ZakatDueMenus: View {
     @ObservedObject var zakat: ZakatStore
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "calendar").font(.system(size: 10)).foregroundColor(AZ.gold)
+            Image(systemName: "calendar").font(.system(size: 10)).foregroundColor(Ink.gold)
+            // AppKit menus can't be drawn offscreen (snapshots and the video).
+            if RenderMode.offscreen { chip(zakat.dueDay == 0 ? tr("اليوم") : AR.num(zakat.dueDay)) } else {
             Menu {
                 ForEach(1...30, id: \.self) { d in Button(AR.num(d)) { zakat.dueDay = d } }
             } label: { chip(zakat.dueDay == 0 ? tr("اليوم") : AR.num(zakat.dueDay)) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+            // AppKit menus can't be drawn offscreen (snapshots and the video).
+            if RenderMode.offscreen { chip(zakat.dueMonth == 0 ? tr("الشهر الهجري") : Hijri.monthNames[zakat.dueMonth - 1]) } else {
             Menu {
                 ForEach(1...12, id: \.self) { m in Button(Hijri.monthNames[m - 1]) { zakat.dueMonth = m } }
             } label: { chip(zakat.dueMonth == 0 ? tr("الشهر الهجري") : Hijri.monthNames[zakat.dueMonth - 1]) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
         }
         .help(tr("ميعاد زكاتك (هجري)"))
     }
     private func chip(_ t: String) -> some View {
-        Text(t).font(AZFont.ui(10, .semibold)).foregroundColor(.white)
+        Text(t).font(AZFont.ui(10, .semibold)).foregroundColor(Ink.text)
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Capsule().fill(Color.white.opacity(0.09)))
+            .background(Capsule().fill(Ink.wash(0.09)))
     }
 }
 
 /// True while rendering images/video offscreen.
 enum RenderMode { static var offscreen = false }
+
+final class EditTick: ObservableObject { @Published var n = 0 }
 
 final class LineHolder: ObservableObject {
     @Published var msg: Msg
@@ -330,76 +379,121 @@ struct ReportTab: View {
         [tr("أحد"), tr("اتنين"), tr("تلات"), tr("أربع"), tr("خميس"), tr("جمعة"), tr("سبت")][Calendar.current.component(.weekday, from: d) - 1]
     }
     @ObservedObject var engine: PrayerEngine
-    @StateObject private var mode = LineHolder(msg: Msg("week"))
+    static var initialMode = "week"
+    @StateObject private var mode = LineHolder(msg: Msg(ReportTab.initialMode))
+    @StateObject private var edits = EditTick()
+    /// How many weeks (or 30-day stretches) back the report is looking.
+    @StateObject private var past = EditTick()
+
+    /// Tap on a prayer square: on time → late → not recorded.
+    private func cycle(_ p: Prayer, on d: Date) {
+        let tz = engine.tz
+        switch PrayerLog.status(p, on: d, tz: tz) {
+        case .prayed: PrayerLog.set(p, on: d, tz: tz, .late)
+        case .late: PrayerLog.set(p, on: d, tz: tz, nil)
+        default: PrayerLog.set(p, on: d, tz: tz, .prayed)
+        }
+        edits.n += 1
+        engine.objectWillChange.send()
+    }
 
     var body: some View {
-        let days = mode.msg.text == "week" ? 7 : 30
+        let _ = edits.n
+        let weekly = mode.msg.text == "week"
         let tz = engine.tz
         let cal = Calendar.current
-        let dates: [Date] = (0..<days).reversed().map { cal.date(byAdding: .day, value: -$0, to: engine.now)! }
+        let back = past.n
+        let end = cal.date(byAdding: .day, value: -back * (weekly ? 7 : 30), to: engine.now)!
+        // A week runs Saturday → Friday; only the days that have already come are counted.
+        let week = Self.arabWeek(end)
+        let dates: [Date] = weekly ? week.filter { $0 <= engine.now }
+                                   : (0..<30).reversed().map { cal.date(byAdding: .day, value: -$0, to: end)! }
+        let days = dates.count
         // Prayers already due: full days + today's prayers whose time has passed.
         let dueToday = Prayer.fard.filter { (engine.today[$0] ?? .distantFuture) <= engine.now }.count
-        let expected = 5 * (days - 1) + dueToday
+        let expected = back == 0 ? 5 * (days - 1) + dueToday : 5 * days
         let prayed = min(expected, dates.reduce(0) { $0 + PrayerLog.prayed(on: $1, tz: tz).count })
-        let rate = expected > 0 ? Double(prayed) / Double(expected) : 0
-        let sadaqa = SadaqaLog.shared.count(lastDays: days)
+        let onTime = min(expected, dates.reduce(0) { $0 + PrayerLog.onTime(on: $1, tz: tz).count })
+        let rate = expected > 0 ? Double(onTime) / Double(expected) : 0
+        let sadaqa = dates.filter { SadaqaLog.shared.gave(on: $0) }.count
+        let duha = dates.filter { Nafl.did(.duha, on: $0) }.count
+        let qiyam = dates.filter { Nafl.did(.qiyam, on: $0) }.count
         let streak = PrayerLog.streak(until: engine.now, tz: tz)
 
         VStack(spacing: 9) {
             HStack(spacing: 2) {
                 ForEach(["week", "month"], id: \.self) { m in
-                    Button { withAnimation(.easeInOut(duration: 0.2)) { mode.msg = Msg(m) } } label: {
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { mode.msg = Msg(m); past.n = 0 } } label: {
                         Text(m == "week" ? tr("الأسبوع") : tr("الشهر"))
                             .font(AZFont.ui(11, .semibold))
-                            .foregroundColor(mode.msg.text == m ? AZ.navy : AZ.muted)
+                            .foregroundColor(mode.msg.text == m ? Ink.onAccent : Ink.muted)
                             .padding(.horizontal, 14).padding(.vertical, 4)
-                            .background(Capsule().fill(mode.msg.text == m ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                            .background(Capsule().fill(mode.msg.text == m ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Color.clear)))
                     }.buttonStyle(.plain)
                 }
             }
-            .padding(2).background(Capsule().fill(Color.white.opacity(0.06)))
+            .padding(2).background(Capsule().fill(Ink.wash(0.06)))
+
+            HStack(spacing: 10) {
+                pager("chevron.backward", enabled: back < (weekly ? 104 : 24)) { past.n += 1 }
+                Text(periodTitle(back, weekly: weekly, dates: dates)).font(AZFont.ui(11.5, .semibold))
+                    .foregroundColor(Ink.text).frame(minWidth: 130)
+                pager("chevron.forward", enabled: back > 0) { past.n -= 1 }
+            }
 
             HStack(spacing: 14) {
                 ZStack {
-                    Circle().stroke(Color.white.opacity(0.1), lineWidth: 6)
-                    Circle().trim(from: 0, to: rate).stroke(AZ.accentGradient, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    Circle().stroke(Ink.wash(0.1), lineWidth: 6)
+                    Circle().trim(from: 0, to: rate).stroke(Ink.accentGradient, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Text(trf("%@٪", AR.num(Int((rate * 100).rounded())))).font(AZFont.ui(15, .bold))
                 }
                 .frame(width: 66, height: 66)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(trf("%@ من %@ صلاة اتأكدت", AR.num(prayed), AR.num(expected))).font(AZFont.ui(13, .semibold))
-                    Text(rate >= 0.9 ? tr("ما شاء الله… الحمد لله على التوفيق") : rate >= 0.6 ? tr("قريب جدًا… كمّل وربنا يعينك") : tr("ابدأ من الصلاة الجاية… ربنا يعينك"))
-                        .font(AZFont.ui(10.5)).foregroundColor(rate >= 0.9 ? AZ.lime : AZ.muted)
-                    HStack(spacing: 12) {
-                        Label(trf("%@ أيام متتالية", AR.num(streak)), systemImage: "flame.fill")
+                    Text(trf("%@ من %@ صلاة في وقتها", AR.num(onTime), AR.num(expected))).font(AZFont.ui(13, .semibold))
+                    Text(trf("متأخر %@ · مش متسجلة %@", AR.num(max(0, prayed - onTime)), AR.num(max(0, expected - prayed))))
+                        .font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
+                    Text(back > 0 && prayed == 0 ? tr("مفيش صلوات متسجلة في الفترة دي")
+                         : rate >= 0.9 ? tr("ما شاء الله… الحمد لله على التوفيق") : rate >= 0.6 ? tr("قريب جدًا… كمّل وربنا يعينك") : tr("ابدأ من الصلاة الجاية… ربنا يعينك"))
+                        .font(AZFont.ui(10.5)).foregroundColor(rate >= 0.9 ? Ink.accent : Ink.muted)
+                    VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 14) {
+                        if back == 0 { Label(trf("%@ أيام متتالية", AR.num(streak)), systemImage: "flame.fill") }
                         Label(trf("صدقة %@ من %@ يوم", AR.num(sadaqa), AR.num(days)), systemImage: "hands.and.sparkles.fill")
-                        Label(trf("الضحى %@ · القيام %@", AR.num(Nafl.count(.duha, lastDays: days)), AR.num(Nafl.count(.qiyam, lastDays: days))), systemImage: "sun.max.fill")
-                        if !RahimStore.shared.people.isEmpty {
+                    }
+                    HStack(spacing: 14) {
+                        Label(trf("الضحى %@ · القيام %@", AR.num(duha), AR.num(qiyam)), systemImage: "sun.max.fill")
+                        if back == 0 && !RahimStore.shared.people.isEmpty {
                             Label(trf("وصلت %@ من أهلك", AR.num(RahimStore.shared.contacted(lastDays: days))), systemImage: "person.2.fill")
                         }
                     }
-                    .font(AZFont.ui(10)).foregroundColor(AZ.gold)
+                    }
+                    .lineLimit(1)
+                    .font(AZFont.ui(10)).foregroundColor(Ink.gold)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
 
-            if days == 7 {
+            if weekly {
                 // 7 days × 5 prayers
                 HStack(spacing: 6) {
-                    ForEach(Self.arabWeek(engine.now), id: \.self) { d in
-                        let done = PrayerLog.prayed(on: d, tz: tz)
+                    ForEach(week, id: \.self) { d in
                         let future = d > engine.now
                         VStack(spacing: 4) {
                             Text(Self.shortDay(d)).font(AZFont.ui(9.5, cal.isDateInToday(d) ? .bold : .regular))
-                                .foregroundColor(cal.isDateInToday(d) ? AZ.lime : AZ.muted)
+                                .foregroundColor(cal.isDateInToday(d) ? Ink.accent : Ink.muted)
                             ForEach(Prayer.fard, id: \.self) { p in
+                                let s = PrayerLog.status(p, on: d, tz: tz)
+                                let due = !future && (!cal.isDate(d, inSameDayAs: engine.now) || (engine.today[p] ?? .distantFuture) <= engine.now)
                                 RoundedRectangle(cornerRadius: 3)
-                                    .fill(done.contains(p) ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
+                                    .fill(s == .prayed ? AnyShapeStyle(Ink.accentGradient)
+                                          : AnyShapeStyle(s == .late ? Ink.gold.opacity(0.75) : Ink.wash(0.08)))
                                     .frame(height: 9)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { if due { cycle(p, on: d) } }
                             }
-                            Circle().fill(SadaqaLog.shared.gave(on: d) ? AZ.gold : Color.white.opacity(0.06)).frame(width: 6, height: 6)
+                            Circle().fill(SadaqaLog.shared.gave(on: d) ? Ink.gold : Ink.wash(0.06)).frame(width: 6, height: 6)
                         }
                         .frame(maxWidth: .infinity)
                         .opacity(future ? 0.45 : 1)
@@ -408,27 +502,49 @@ struct ReportTab: View {
                 .padding(.horizontal, 4)
             } else {
                 // 30-day heatmap: brightness = prayers confirmed that day
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 15), spacing: 4) {
-                    ForEach(dates, id: \.self) { d in
+                // Two plain rows of 15: a lazy grid can report the wrong height to the island.
+                VStack(spacing: 4) {
+                ForEach(0..<2, id: \.self) { half in
+                HStack(spacing: 4) {
+                    ForEach(Array(dates.dropFirst(half * 15).prefix(15)), id: \.self) { d in
                         let n = PrayerLog.prayed(on: d, tz: tz).count
                         RoundedRectangle(cornerRadius: 4)
-                            .fill(n == 0 ? AnyShapeStyle(Color.white.opacity(0.07)) : AnyShapeStyle(AZ.lime.opacity(0.2 + 0.16 * Double(n))))
+                            .fill(n == 0 ? AnyShapeStyle(Ink.wash(0.07)) : AnyShapeStyle(Ink.accent.opacity(0.2 + 0.16 * Double(n))))
                             .frame(height: 22)
                             .overlay(alignment: .bottomTrailing) {
-                                if SadaqaLog.shared.gave(on: d) { Circle().fill(AZ.gold).frame(width: 5, height: 5).padding(3) }
+                                if SadaqaLog.shared.gave(on: d) { Circle().fill(Ink.gold).frame(width: 5, height: 5).padding(3) }
                             }
                     }
+                }
+                }
                 }
                 .padding(.horizontal, 4)
             }
             HStack(spacing: 12) {
-                Label(tr("صلاة اتأكدت"), systemImage: "square.fill").foregroundColor(AZ.lime)
-                Label(tr("يوم فيه صدقة"), systemImage: "circle.fill").foregroundColor(AZ.gold)
+                Label(tr("في وقتها"), systemImage: "square.fill").foregroundColor(Ink.accent)
+                Label(tr("متأخر"), systemImage: "square.fill").foregroundColor(Ink.gold.opacity(0.75))
+                Label(tr("يوم فيه صدقة"), systemImage: "circle.fill").foregroundColor(Ink.gold)
                 Spacer()
-                Text(tr("السجل على جهازك بس")).foregroundColor(AZ.muted)
+                Text(tr("السجل على جهازك بس")).foregroundColor(Ink.muted)
             }
             .font(AZFont.ui(9))
             .padding(.horizontal, 6)
         }
+    }
+
+    private func pager(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { action() } } label: {
+            Image(systemName: icon).font(.system(size: 9.5, weight: .bold)).foregroundColor(Ink.text)
+                .frame(width: 20, height: 20).background(Circle().fill(Ink.wash(0.08))).contentShape(Circle())
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.3)
+    }
+
+    private func periodTitle(_ back: Int, weekly: Bool, dates: [Date]) -> String {
+        if back == 0 { return weekly ? tr("الأسبوع ده") : tr("آخر ٣٠ يوم") }
+        if weekly && back == 1 { return tr("الأسبوع اللي فات") }
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "d MMM"
+        let last = weekly ? Self.arabWeek(dates.first ?? engine.now)[6] : dates.last ?? engine.now
+        return "\(f.string(from: dates.first ?? engine.now)) – \(f.string(from: last))"
     }
 }

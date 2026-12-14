@@ -67,13 +67,13 @@ final class SettingsWindowController {
         if window == nil {
             let view = SettingsView(settings: settings, engine: engine, onTestLock: { [weak self] in self?.onTestLock?() })
                 .environment(\.layoutDirection, Lang.dir)
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 720),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 640),
                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .darkAqua)
+            w.appearance = Ink.appearance
             w.contentView = NSHostingView(rootView: view)
             w.isReleasedWhenClosed = false
             w.animationBehavior = .none
@@ -81,6 +81,7 @@ final class SettingsWindowController {
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
         // No control gets keyboard focus on open, so no animated focus ring appears.
         window?.makeFirstResponder(nil)
@@ -93,7 +94,11 @@ final class SettingsUIState: ObservableObject {
     @Published var locError: String?
     @Published var loginItem = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
-    @Published var tab = 0
+    static var initialTab = 0
+    static var initialSub = 0
+    @Published var tab = SettingsUIState.initialTab
+    /// The part open inside each page.
+    @Published var sub: [Int: Int] = [SettingsUIState.initialTab: SettingsUIState.initialSub]
 }
 
 struct SettingsView: View {
@@ -104,86 +109,203 @@ struct SettingsView: View {
     /// Snapshot of the tabbed layout without a ScrollView (ScrollViews don't render offscreen).
     var previewTabs = false
     @StateObject private var ui = SettingsUIState()
+    @Namespace private var sideNS
     private let locator = LocationProvider()
 
     var body: some View {
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
-            if scrollable && !previewTabs { ScrollView { form } } else { form }
-        }
-        .foregroundColor(.white)
-        .frame(width: 640, height: scrollable && !previewTabs ? 720 : nil)
-        .tint(AZ.lime)
-    }
-
-    private var form: some View {
+            Ink.window.ignoresSafeArea()
+            if scrollable {
+                HStack(spacing: 0) {
+                    sidebar
+                    Rectangle().fill(Ink.line).frame(width: 0.6).ignoresSafeArea()
+                    Group {
+                        if previewTabs { pane } else { ScrollView { pane } }
+                    }
+                    .id(ui.tab)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .identity))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            } else {
+                // One long page: used by the offscreen snapshots.
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     todayCard
-                    tabs
-                    if !scrollable || ui.tab == 0 {
-                        section(tr("مدينتي"), "location.fill") { locationRows }
-                        section("اللغة · Language", "globe") {
-                            row("اللغة · Language") {
-                                Picker("", selection: Binding(get: { Lang.code }, set: { Lang.switchTo($0) })) {
-                                    Text("العربية").tag("ar")
-                                    Text("English").tag("en")
-                                }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
-                            }
-                            if !Lang.en {
-                                row(tr("اللهجة")) { DialectPicker(settings: settings) }
-                                Text(tr("بتغيّر كلام الأداة بس… القرآن والأحاديث والأذكار زي ما هي.")).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
-                            }
-                        }
-                        section(tr("شاشة الصلاة"), "lock.fill") { lockRows }
-                    }
-                    if !scrollable || ui.tab == 1 {
-                        section(tr("التنبيهات والتذكير"), "bell.fill") { alertRows }
-                        section(tr("ورد القرآن اليومي"), "book.fill") { wirdRows }
-                    }
-                    if !scrollable || ui.tab == 2 {
-                        section(tr("الصدقة والزكاة"), "hands.and.sparkles.fill") { givingRows }
-                        section(tr("صلة الرحم"), "person.2.fill") { RahimSettings(settings: settings) }
-                    }
-                    if !scrollable || ui.tab == 3 {
-                        section(tr("طريقة الحساب"), "function") { methodRows }
-                        section(tr("تعديل المواعيد بالدقايق (عشان تطابق مسجدك)"), "slider.horizontal.3") { offsetRows }
-                        section(tr("عام"), "gearshape.fill") { generalRows }
+                    ForEach(0..<Self.pages.count, id: \.self) { page in
+                        ForEach(0..<Self.parts(page).count, id: \.self) { partContent(page, $0) }
                     }
                     credits
                     footer
                 }
-                .padding(.horizontal, 26)
-                .padding(.top, 34)
-                .padding(.bottom, 24)
+                .padding(26)
+            }
+        }
+        .foregroundColor(Ink.text)
+        .onChange(of: settings.islandTheme) { _ in DispatchQueue.main.async { NSApp.windows.forEach { if $0.styleMask.contains(.titled) { $0.appearance = Ink.appearance } } } }
+        .modifier(Themed())
+        .toggleStyle(SwitchStyle())
+        .frame(width: scrollable ? 800 : 640, height: scrollable ? (previewTabs ? nil : 640) : nil)
+        .tint(Ink.accent)
     }
 
-    // MARK: pieces
+    /// The sidebar: one entry per page, each with its own colour.
+    private static var pages: [(title: String, icon: String, color: Color)] {
+        [(tr("مدينتي"), "location.fill", Ink.accent),
+         (tr("شاشة الصلاة"), "lock.fill", Ink.tint(0x9DB0FF)),
+         (tr("المظهر"), "paintpalette.fill", Ink.tint(0xC79BFF)),
+         (tr("التذكير"), "bell.fill", Ink.gold),
+         (tr("العطاء"), "heart.fill", Ink.tint(0xFF9E8A)),
+         (tr("متقدم"), "slider.horizontal.3", Ink.tint(0x5EEAD4))]
+    }
 
-    /// Four simple tabs instead of one long page.
-    private var tabs: some View {
-        let items: [(String, String)] = [(tr("الأساسي"), "house.fill"), (tr("التذكير"), "bell.fill"),
-                                         (tr("العطاء"), "heart.fill"), (tr("متقدم"), "slider.horizontal.3")]
-        return HStack(spacing: 4) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [AZ.royal, AZ.indigo], startPoint: .top, endPoint: .bottom))
+                    Image(systemName: "moon.stars.fill").font(.system(size: 14)).foregroundColor(AZ.lime)
+                }
+                .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("AZ Itqan").font(AZFont.ui(15, .bold))
+                    Text("v\(UpdateChecker.shared.current)").font(AZFont.ui(10)).foregroundColor(Ink.muted)
+                }
+            }
+            .padding(.horizontal, 6).padding(.bottom, 14)
+            ForEach(Array(Self.pages.enumerated()), id: \.offset) { i, it in
                 let on = ui.tab == i
-                Button { withAnimation(.easeInOut(duration: 0.18)) { ui.tab = i } } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: it.1).font(.system(size: 11, weight: .semibold))
-                        Text(it.0).font(AZFont.ui(12.5, on ? .bold : .medium))
+                Button { withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { ui.tab = i } } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: it.icon).font(.system(size: 11, weight: .bold))
+                            .foregroundColor(on ? Ink.onAccent : it.color)
+                            .frame(width: 24, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(on ? it.color : it.color.opacity(0.14)))
+                        Text(it.title).font(AZFont.ui(12.5, on ? .bold : .medium)).foregroundColor(on ? Ink.text : Ink.muted)
+                        Spacer(minLength: 0)
                     }
-                    .foregroundColor(on ? AZ.navy : AZ.muted)
+                    .padding(.horizontal, 7).padding(.vertical, 6)
+                    .background {
+                        if on { RoundedRectangle(cornerRadius: 11).fill(Ink.wash(0.09))
+                            .matchedGeometryEffect(id: "page", in: sideNS) }
+                    }
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            sideFooter
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 40).padding(.bottom, 14)
+        .frame(width: 176)
+        .background(Color.black.opacity(Ink.light ? 0.03 : 0.18).ignoresSafeArea())
+    }
+
+    private var pane: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(Self.pages[ui.tab].title).font(AZFont.ui(20, .bold))
+            let sub = min(ui.sub[ui.tab] ?? 0, Self.parts(ui.tab).count - 1)
+            partBar(sub)
+            if ui.tab == 0 && sub == 0 { todayCard }
+            partContent(ui.tab, sub)
+                .id("\(ui.tab).\(sub)")
+                .transition(.opacity)
+            if ui.tab == 5 && sub == 2 { credits }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 34)
+        .padding(.bottom, 20)
+    }
+
+    /// The parts inside each page.
+    private static func parts(_ page: Int) -> [(title: String, icon: String)] {
+        switch page {
+        case 0: return [(tr("المدينة"), "location.fill"), (tr("اللغة"), "globe")]
+        case 1: return [(tr("القفل"), "lock.fill"), (tr("التأجيل"), "timer"), (tr("المشاركة"), "person.2.fill")]
+        case 2: return [(tr("اللون"), "paintpalette.fill"), (tr("الشكل"), "rectangle.topthird.inset.filled"), (tr("المكان"), "move.3d")]
+        case 3: return [(tr("الأذان"), "speaker.wave.2.fill"), (tr("التذكيرات"), "bell.fill"), (tr("الورد"), "book.fill")]
+        case 4: return [(tr("الصدقة والزكاة"), "hands.and.sparkles.fill"), (tr("صلة الرحم"), "person.2.fill")]
+        default: return [(tr("الحساب"), "sun.horizon.fill"), (tr("المواعيد"), "clock.fill"), (tr("عام"), "gearshape.fill")]
+        }
+    }
+
+    private func partBar(_ sub: Int) -> some View {
+        let color = Self.pages[ui.tab].color
+        return HStack(spacing: 4) {
+            ForEach(Array(Self.parts(ui.tab).enumerated()), id: \.offset) { i, it in
+                let on = sub == i
+                Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { ui.sub[ui.tab] = i } } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: it.icon).font(.system(size: 10.5, weight: .semibold))
+                        Text(it.title).font(AZFont.ui(12, on ? .bold : .medium))
+                    }
+                    .foregroundColor(on ? Ink.onAccent : Ink.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                    .background {
+                        if on { Capsule().fill(color).matchedGeometryEffect(id: "part", in: sideNS) }
+                    }
                     .contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
         }
         .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .opacity(scrollable ? 1 : 0)
-        .frame(height: scrollable ? nil : 0)
+        .background(Capsule().fill(Ink.wash(0.06)))
     }
+
+    @ViewBuilder private func partContent(_ page: Int, _ sub: Int) -> some View {
+        switch (page, sub) {
+        case (0, 0):
+            section(tr("مدينتي"), "location.fill") { locationRows }
+        case (0, _):
+            section("اللغة · Language", "globe") {
+                row("اللغة · Language") {
+                    Picker("", selection: Binding(get: { Lang.code }, set: { Lang.switchTo($0) })) {
+                        Text("العربية").tag("ar")
+                        Text("English").tag("en")
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                }
+                if !Lang.en {
+                    row(tr("اللهجة")) { DialectPicker(settings: settings) }
+                    Text(tr("بتغيّر كلام الأداة بس… القرآن والأحاديث والأذكار زي ما هي.")).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
+                }
+            }
+        case (1, 0):
+            section(tr("شاشة الصلاة"), "lock.fill") { lockRows }
+        case (1, 1):
+            section(tr("التأجيل والطوارئ"), "timer") {
+                if settings.lockEnabled { lockTimingRows }
+                else { Text(tr("شغّل قفل الشاشة الأول.")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted) }
+            }
+        case (1, _):
+            section(tr("المشاركة وصاحبك"), "person.2.fill") { lockShareRows }
+        case (2, 0):
+            section(tr("لون النوتش"), "paintpalette.fill") {
+                IslandPreview(settings: settings, engine: engine)
+                IslandColorPicker(settings: settings)
+            }
+        case (2, 1):
+            section(tr("شكل النوتش وهي هادية"), "rectangle.topthird.inset.filled") { shapeRows }
+        case (2, _):
+            section(tr("المكان والشاشات"), "move.3d") { placeRows }
+        case (3, 0):
+            section(tr("الأذان"), "speaker.wave.2.fill") { adhanRows }
+        case (3, 1):
+            section(tr("التنبيهات والتذكير"), "bell.fill") { alertRows }
+        case (3, _):
+            section(tr("ورد القرآن اليومي"), "book.fill") { wirdRows }
+        case (4, 0):
+            section(tr("الصدقة والزكاة"), "hands.and.sparkles.fill") { givingRows }
+        case (4, _):
+            section(tr("صلة الرحم"), "person.2.fill") { RahimSettings(settings: settings) }
+        case (5, 0):
+            section(tr("طريقة الحساب"), "sun.horizon.fill") { methodRows }
+        case (5, 1):
+            section(tr("تعديل المواعيد بالدقايق (عشان تطابق مسجدك)"), "slider.horizontal.3") { offsetRows }
+        default:
+            section(tr("عام"), "gearshape.fill") { generalRows }
+        }
+    }
+
+    // MARK: pieces
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -194,12 +316,12 @@ struct SettingsView: View {
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text("AZ Itqan").font(AZFont.ui(22, .bold))
-                Text(tr("إتقان في الشغل… وإتقان في الصلاة")).font(AZFont.ui(12)).foregroundColor(AZ.muted)
+                Text(tr("إتقان في الشغل… وإتقان في الصلاة")).font(AZFont.ui(12)).foregroundColor(Ink.muted)
             }
             Spacer()
-            Text("v\(UpdateChecker.shared.current)").font(AZFont.ui(10, .medium)).foregroundColor(AZ.lime)
+            Text("v\(UpdateChecker.shared.current)").font(AZFont.ui(10, .medium)).foregroundColor(Ink.accent)
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(AZ.lime.opacity(0.5), lineWidth: 0.6))
+                .overlay(Capsule().strokeBorder(Ink.accent.opacity(0.5), lineWidth: 0.6))
         }
     }
 
@@ -208,37 +330,37 @@ struct SettingsView: View {
             HStack {
                 Text(trf("النهارده في %@", settings.location.name)).font(AZFont.ui(13, .semibold))
                 Spacer()
-                Text(Hijri.string(engine.now, adjust: settings.hijriAdjust)).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                Text(Hijri.string(engine.now, adjust: settings.hijriAdjust)).font(AZFont.ui(11)).foregroundColor(Ink.muted)
             }
             HStack(spacing: 6) {
                 ForEach(Prayer.allCases, id: \.self) { p in
                     VStack(spacing: 3) {
-                        Text(p.arabic(friday: engine.isFriday)).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+                        Text(p.arabic(friday: engine.isFriday)).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
                         Text(engine.today[p].map { AR.time($0, tz: engine.tz) } ?? "—").font(AZFont.ui(15, .semibold).monospacedDigit())
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(AZ.cardGradient))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Ink.card))
                 }
             }
             let fasts = engine.fastingTomorrow
             if !fasts.isEmpty {
                 Label(tr("بكرة إن شاء الله: ") + fasts.map(\.title).joined(separator: " · "), systemImage: "moon.stars")
-                    .font(AZFont.ui(11.5)).foregroundColor(AZ.gold)
+                    .font(AZFont.ui(11.5)).foregroundColor(Ink.gold)
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(LinearGradient(colors: [AZ.royal.opacity(0.35), AZ.indigo.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AZ.line, lineWidth: 0.6))
+        .background(RoundedRectangle(cornerRadius: 16).fill(LinearGradient(colors: [IslandTheme.current.glow.opacity(0.3), IslandTheme.current.glow.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Ink.line, lineWidth: 0.6))
     }
 
     private func section<C: View>(_ title: String, _ icon: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon).font(AZFont.ui(12.5, .semibold)).foregroundColor(AZ.lime)
+            Label(title, systemImage: icon).font(AZFont.ui(12.5, .semibold)).foregroundColor(Ink.accent)
             VStack(alignment: .leading, spacing: 10) { content() }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AZ.line, lineWidth: 0.6))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Ink.wash(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.line, lineWidth: 0.6))
         }
     }
 
@@ -247,11 +369,7 @@ struct SettingsView: View {
     }
 
     private func stepper(_ label: String, _ value: Binding<Int>, _ range: ClosedRange<Int>, unit: String) -> some View {
-        row(label) {
-            Stepper(value: value, in: range) {
-                Text("\(AR.num(value.wrappedValue)) \(unit)").font(AZFont.ui(12.5, .medium).monospacedDigit()).foregroundColor(AZ.lime)
-            }
-        }
+        row(label) { StepperPill(value: value, range: range, text: "\(AR.num(value.wrappedValue)) \(unit)") }
     }
 
     // MARK: rows
@@ -261,15 +379,15 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(settings.timeZoneMatches ? tr("أكّد مدينتك الأول") : tr("توقيت المدينة المختارة مختلف عن توقيت جهازك"),
                       systemImage: "exclamationmark.triangle.fill")
-                    .font(AZFont.ui(12.5, .semibold)).foregroundColor(AZ.gold)
+                    .font(AZFont.ui(12.5, .semibold)).foregroundColor(Ink.gold)
                 Text(tr("شاشة الصلاة مش هتقفل الجهاز لحد ما مدينتك تبقى صح، عشان ما تظهرش في وقت غلط."))
-                    .font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(11)).foregroundColor(Ink.muted)
                 if settings.timeZoneMatches {
                     Button(tr("أيوه، دي مدينتي ✓")) { settings.locationConfirmed = true }
                 }
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(AZ.gold.opacity(0.10)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Ink.gold.opacity(0.10)))
         }
         row(tr("المدينة")) {
             Picker("", selection: Binding(get: { settings.cityID }, set: { id in
@@ -305,10 +423,10 @@ struct SettingsView: View {
             }
             Spacer()
             Text(String(format: tr("%.3f، %.3f"), settings.location.latitude, settings.location.longitude))
-                .font(AZFont.ui(10.5).monospacedDigit()).foregroundColor(AZ.muted)
+                .font(AZFont.ui(10.5).monospacedDigit()).foregroundColor(Ink.muted)
         }
-        if let locError = ui.locError { Text(locError).font(AZFont.ui(11)).foregroundColor(Color(hex: 0xFFB4A6)) }
-        Text(trf("المنطقة الزمنية: %@", settings.location.timeZoneID)).font(AZFont.ui(10.5)).foregroundColor(AZ.muted)
+        if let locError = ui.locError { Text(locError).font(AZFont.ui(11)).foregroundColor(Ink.tint(0xFFB4A6)) }
+        Text(trf("المنطقة الزمنية: %@", settings.location.timeZoneID)).font(AZFont.ui(10.5)).foregroundColor(Ink.muted)
     }
 
     @ViewBuilder private var methodRows: some View {
@@ -345,34 +463,39 @@ struct SettingsView: View {
                     let on = settings.lockPrayers.contains(p.rawValue)
                     Button { settings.toggleLock(p, !on) } label: {
                         Text(p.arabic()).font(AZFont.ui(12, .medium))
-                            .foregroundColor(on ? AZ.navy : .white)
+                            .foregroundColor(on ? Ink.onAccent : Ink.text)
                             .frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.white.opacity(0.07))))
+                            .background(Capsule().fill(on ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Ink.wash(0.07))))
                     }.buttonStyle(.plain)
                 }
             }
             Text(tr("الشاشة مش بتفتح لوحدها… بتفتح بس لما تأكد إنك صلّيت (أو تأجّل / طوارئ)."))
-                .font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                .font(AZFont.ui(11)).foregroundColor(Ink.muted)
+            Button { onTestLock() } label: { Label(tr("جرّب شاشة الصلاة"), systemImage: "play.circle") }
+        }
+    }
+
+    @ViewBuilder private var lockTimingRows: some View {
             stepper(tr("زرار «صلّيت» يظهر بعد"), $settings.doneAfterMinutes, 0...15, unit: tr("دقيقة"))
             stepper(tr("مدة التأجيل"), $settings.snoozeMinutes, 1...5, unit: tr("دقيقة"))
             stepper(tr("عدد مرات التأجيل في الصلاة"), $settings.maxSnoozes, 0...2, unit: tr("مرة"))
             stepper(tr("التأجيل متاح بس في أول"), $settings.snoozeWindowMinutes, 3...15, unit: tr("دقيقة بعد الأذان"))
             stepper(tr("بعد الطوارئ، اقفل تاني بعد"), $settings.followUpMinutes, 5...60, unit: tr("دقيقة"))
             Toggle(tr("ما تقفلش وأنا في ميتنج (Zoom / Teams / Meet / FaceTime)"), isOn: $settings.deferInMeetings).font(AZFont.ui(12.5))
-            Button { onTestLock() } label: { Label(tr("جرّب شاشة الصلاة"), systemImage: "play.circle") }
-        }
+    }
+
+    @ViewBuilder private var lockShareRows: some View {
         BuddySettings(settings: settings)
         if StoryFeature.onMac {
             Toggle(tr("بعد «صلّيت» اقترح أشارك ذِكر ستوري"), isOn: $settings.shareHint).font(AZFont.ui(12.5))
             HStack(spacing: 6) {
-                Text(tr("آيات كروت المشاركة من نص مشروع Tanzil، والتفسير الميسّر من مجمع الملك فهد")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                Text(tr("آيات كروت المشاركة من نص مشروع Tanzil، والتفسير الميسّر من مجمع الملك فهد")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
                 Link("tanzil.net", destination: URL(string: "https://tanzil.net")!).font(AZFont.ui(11))
             }
         }
     }
 
     @ViewBuilder private var alertRows: some View {
-        stepper(tr("تنبيه قبل الأذان"), $settings.preAlertMinutes, 0...60, unit: tr("دقيقة"))
         Toggle(tr("الذِكر ظاهر على طول تحت النوتش (بيغطي شريط صغير)"), isOn: $settings.alwaysShowDhikr).font(AZFont.ui(12.5))
         row(settings.alwaysShowDhikr ? tr("الذِكر يتغير كل") : tr("النوتش تكبر بذِكر كل")) {
             Picker("", selection: $settings.reminderMinutes) {
@@ -392,6 +515,10 @@ struct SettingsView: View {
         if settings.sleepReminder {
             stepper(tr("عاوز أنام"), $settings.sleepHours, 6...9, unit: tr("ساعات قبل الفجر"))
         }
+    }
+
+    @ViewBuilder private var adhanRows: some View {
+        stepper(tr("تنبيه قبل الأذان"), $settings.preAlertMinutes, 0...60, unit: tr("دقيقة"))
         Toggle(tr("صوت مع الأذان"), isOn: $settings.soundEnabled).font(AZFont.ui(12.5))
         if settings.soundEnabled {
             row(tr("الصوت")) {
@@ -417,7 +544,7 @@ struct SettingsView: View {
                         if p.runModal() == .OK, let url = p.url { settings.customSoundPath = url.path }
                     }
                     Text(settings.customSoundPath.isEmpty ? tr("مفيش ملف") : (settings.customSoundPath as NSString).lastPathComponent)
-                        .font(AZFont.ui(11)).foregroundColor(AZ.muted).lineLimit(1)
+                        .font(AZFont.ui(11)).foregroundColor(Ink.muted).lineLimit(1)
                 }
             }
         }
@@ -432,7 +559,7 @@ struct SettingsView: View {
             }.labelsHidden().frame(width: 170)
         }
         ZakatDueRow(zakat: ZakatStore.shared)
-        Text(tr("حاسبة الزكاة نفسها في النوتش ← قسم «العطاء».")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+        Text(tr("حاسبة الزكاة نفسها في النوتش ← قسم «العطاء».")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
     }
 
     @ViewBuilder private var wirdRows: some View {
@@ -447,26 +574,28 @@ struct SettingsView: View {
                 1...QuranWird.totalPages, unit: "")
         let days = Int((Double(QuranWird.totalPages) / Double(max(1, settings.wirdPages))).rounded(.up))
         Text(trf("بالمعدل ده هتختم كل %@ يوم تقريبًا بإذن الله", AR.num(days)))
-            .font(AZFont.ui(11)).foregroundColor(AZ.lime)
+            .font(AZFont.ui(11)).foregroundColor(Ink.accent)
     }
 
     @ViewBuilder private var generalRows: some View {
         UpdateRow(checker: UpdateChecker.shared)
-        row(tr("شكل النوتش وهي هادية")) {
-            Picker("", selection: $settings.idleLevel) {
-                Text(tr("خط")).tag(0)
-                Text(tr("نقطة")).tag(1)
-                Text(tr("نص صغير")).tag(2)
-                Text(tr("كاملة")).tag(3)
-            }.pickerStyle(.segmented).labelsHidden().frame(width: 270)
-        }
-        Text([tr("في حجم الكاميرا، وتحتها خط رفيع زي عداد البنزين: بيفضى لحد الأذان… والصلاة بترجّع روحك"),
-              tr("نقطة صغيرة جنب الكاميرا، لونها بيتغير كل ما الصلاة تقرب"),
-              tr("اسم الصلاة والوقت بخط صغير (بيغطي شوية من البار)"),
-              tr("الصلاة والعداد كاملين (ممكن يغطوا أيقونات في البار)")][min(3, max(0, settings.idleLevel))])
-            .font(AZFont.ui(11)).foregroundColor(AZ.muted)
+        loginRow
+    }
+
+    @ViewBuilder private var shapeRows: some View {
+        IdleStylePicker(settings: settings, engine: engine)
         Text(tr("وفي كل الأحوال: الصلاة والعداد بيظهروا آخر ١٥ دقيقة قبل الأذان، ولما تقف عليها بالماوس"))
-            .font(AZFont.ui(11)).foregroundColor(AZ.muted.opacity(0.8))
+            .font(AZFont.ui(11)).foregroundColor(Ink.muted.opacity(0.8))
+    }
+
+    @ViewBuilder private var placeRows: some View {
+        row(tr("النوتش يفتح")) {
+            Picker("", selection: $settings.notchOpen) {
+                Text(tr("بعد نص ثانية")).tag("hover")
+                Text(tr("بعد ثانية")).tag("slow")
+                Text(tr("بالضغط بس")).tag("click")
+            }.pickerStyle(.segmented).labelsHidden().frame(width: 260)
+        }
         row(tr("مكان النوتش")) {
             Picker("", selection: $settings.islandFloating) {
                 Text(tr("فوق النوتش (ثابت)")).tag(false)
@@ -477,11 +606,11 @@ struct SettingsView: View {
             row(tr("حجم النوتش")) {
                 Slider(value: $settings.islandScale, in: 0.8...1.5, step: 0.05).frame(width: 170)
                 Text(trf("%@٪", AR.num(Int((settings.islandScale * 100).rounded()))))
-                    .font(AZFont.ui(12, .medium).monospacedDigit()).foregroundColor(AZ.lime).frame(width: 44)
+                    .font(AZFont.ui(12, .medium).monospacedDigit()).foregroundColor(Ink.accent).frame(width: 44)
                 Button(tr("١٠٠٪")) { settings.islandScale = 1 }
             }
             HStack {
-                Text(tr("اسحب النوتش الصغير بالماوس وحطه في المكان اللي يريّحك.")).font(AZFont.ui(11)).foregroundColor(AZ.muted)
+                Text(tr("اسحب النوتش الصغير بالماوس وحطه في المكان اللي يريّحك.")).font(AZFont.ui(11)).foregroundColor(Ink.muted)
                 Spacer()
                 Button(tr("رجّعه لمكانه")) { NotchPanel.resetPositions(); settings.objectWillChange.send() }
             }
@@ -493,6 +622,9 @@ struct SettingsView: View {
                 Text(tr("الشاشة الرئيسية بس")).tag("main")
             }.labelsHidden().frame(width: 200)
         }
+    }
+
+    @ViewBuilder private var loginRow: some View {
         Toggle(tr("يفتح مع تشغيل الماك"), isOn: Binding(get: { ui.loginItem }, set: { on in
             do {
                 if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -501,16 +633,30 @@ struct SettingsView: View {
                 ui.loginError = trf("مقدرناش نغيّرها: %@", error.localizedDescription)
             }
         })).font(AZFont.ui(12.5))
-        if let loginError = ui.loginError { Text(loginError).font(AZFont.ui(11)).foregroundColor(Color(hex: 0xFFB4A6)) }
+        if let loginError = ui.loginError { Text(loginError).font(AZFont.ui(11)).foregroundColor(Ink.tint(0xFFB4A6)) }
     }
 
     private var credits: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(AdhanPlayer.credits).font(AZFont.ui(9.5)).foregroundColor(AZ.muted.opacity(0.8))
+            Text(AdhanPlayer.credits).font(AZFont.ui(9.5)).foregroundColor(Ink.muted.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(tr("معاني القرآن بالإنجليزي: ترجمة مارمادوك بيكثال (١٩٣٠)")).font(AZFont.ui(9.5)).foregroundColor(AZ.muted.opacity(0.8))
+            Text(tr("معاني القرآن بالإنجليزي: ترجمة مارمادوك بيكثال (١٩٣٠)")).font(AZFont.ui(9.5)).foregroundColor(Ink.muted.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// The AZ mark and links, one row at the foot of the side bar.
+    private var sideFooter: some View {
+        HStack(spacing: 2) {
+            SocialButton(path: SocialIcons.behance, help: "Behance", url: "https://www.behance.net/Abdostudio")
+            SocialButton(path: SocialIcons.linkedin, help: "LinkedIn", url: "https://www.linkedin.com/in/abdostudio/")
+            SocialButton(path: SocialIcons.email, help: ShareApp.email, url: "mailto:" + ShareApp.email)
+            Spacer(minLength: 4)
+            AZMark().frame(width: 28, height: 19).help("Abdelrahman Ahmed")
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.leading, 3).padding(.trailing, 8).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
     }
 
     private var footer: some View {
@@ -573,7 +719,7 @@ struct UpdateRow: View {
         HStack(spacing: 10) {
             Text(trf("النسخة %@", checker.current)).font(AZFont.ui(12.5))
             if !checker.status.isEmpty {
-                Text(checker.status).font(AZFont.ui(11)).foregroundColor(checker.latest != nil ? AZ.lime : AZ.muted)
+                Text(checker.status).font(AZFont.ui(11)).foregroundColor(checker.latest != nil ? Ink.accent : Ink.muted)
             }
             Spacer()
             if checker.latest != nil {

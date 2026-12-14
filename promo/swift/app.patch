@@ -1,0 +1,61 @@
+--- a/Sources/AZSalah/main.swift
++++ b/Sources/AZSalah/main.swift
+@@ -20,6 +20,37 @@
+     exit(0)
+ }
+ 
++// `--promo2 <dir> [--vertical] [--preview]` renders the 1.6 promo video.
++if let i = CommandLine.arguments.firstIndex(of: "--promo2"), CommandLine.arguments.count > i + 1 {
++    _ = NSApplication.shared
++    MainActor.assumeIsolated {
++        PromoV2.vertical = CommandLine.arguments.contains("--vertical")
++        PromoV2.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), previewOnly: CommandLine.arguments.contains("--preview"))
++    }
++    exit(0)
++}
++
++// `--promo3 <dir> [--preview]` renders the hand-drawn vertical promo sample.
++if let i = CommandLine.arguments.firstIndex(of: "--promo3"), CommandLine.arguments.count > i + 1 {
++    _ = NSApplication.shared
++    MainActor.assumeIsolated {
++        PromoSample.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), previewOnly: CommandLine.arguments.contains("--preview"))
++    }
++    exit(0)
++}
++
++// `--promo4 <dir> [--preview t1,t2…]` renders the full hand-drawn vertical promo.
++if let i = CommandLine.arguments.firstIndex(of: "--promo4"), CommandLine.arguments.count > i + 1 {
++    _ = NSApplication.shared
++    let at = CommandLine.arguments.firstIndex(of: "--preview").flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil }
++    MainActor.assumeIsolated {
++        PromoV2.forAd = CommandLine.arguments.contains("--ad")
++        PromoFull.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), previewOnly: at != nil,
++                         times: (at ?? "").split(separator: ",").compactMap { Double($0) })
++    }
++    exit(0)
++}
++
+ // `--snapshot <dir>` renders every screen to PNG files (design review without screen recording).
+ if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > i + 1 {
+     _ = NSApplication.shared
+@@ -58,6 +89,20 @@
+     exit(0)
+ }
+ 
++if let i = CommandLine.arguments.firstIndex(of: "--notch-demo"), CommandLine.arguments.count > i + 1 {
++    _ = NSApplication.shared
++    MainActor.assumeIsolated { NotchDemo.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
++    exit(0)
++}
++
++if let i = CommandLine.arguments.firstIndex(of: "--video"), CommandLine.arguments.count > i + 1 {
++    _ = NSApplication.shared
++    let preview = CommandLine.arguments.contains("--preview")
++    MainActor.assumeIsolated { PromoVideo.vertical = CommandLine.arguments.contains("--vertical") }
++    MainActor.assumeIsolated { PromoVideo.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), previewOnly: preview) }
++    exit(0)
++}
++
+ if let i = CommandLine.arguments.firstIndex(of: "--mockups"), CommandLine.arguments.count > i + 1 {
+     _ = NSApplication.shared
+     MainActor.assumeIsolated {

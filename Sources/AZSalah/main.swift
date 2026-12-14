@@ -58,20 +58,6 @@ if let i = CommandLine.arguments.firstIndex(of: "--story"), CommandLine.argument
     exit(0)
 }
 
-if let i = CommandLine.arguments.firstIndex(of: "--notch-demo"), CommandLine.arguments.count > i + 1 {
-    _ = NSApplication.shared
-    MainActor.assumeIsolated { NotchDemo.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
-    exit(0)
-}
-
-if let i = CommandLine.arguments.firstIndex(of: "--video"), CommandLine.arguments.count > i + 1 {
-    _ = NSApplication.shared
-    let preview = CommandLine.arguments.contains("--preview")
-    MainActor.assumeIsolated { PromoVideo.vertical = CommandLine.arguments.contains("--vertical") }
-    MainActor.assumeIsolated { PromoVideo.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), previewOnly: preview) }
-    exit(0)
-}
-
 if let i = CommandLine.arguments.firstIndex(of: "--mockups"), CommandLine.arguments.count > i + 1 {
     _ = NSApplication.shared
     MainActor.assumeIsolated {

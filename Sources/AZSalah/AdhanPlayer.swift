@@ -110,7 +110,7 @@ final class AdhanPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVSp
     }
 
     static func announcement(for prayer: Prayer?) -> String? {
-        let name = (prayer ?? .asr).arabic()
+        let name = (prayer ?? .asr).arabic(friday: Calendar.current.component(.weekday, from: Date()) == 6)
         return [
             trf("حان الآن موعد صلاة %@", name),
             trf("حيّ على الصلاة… حان وقت صلاة %@", name),

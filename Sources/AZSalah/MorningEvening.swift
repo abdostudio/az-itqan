@@ -159,7 +159,7 @@ final class AdhkarWindowController {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .darkAqua)
+            w.appearance = Ink.appearance
             w.animationBehavior = .none
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: view)
@@ -167,6 +167,7 @@ final class AdhkarWindowController {
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
     }
 }
@@ -179,20 +180,20 @@ struct AdhkarView: View {
         let items = session.items
         let morning = session.kind == .morning
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
-            RadialGradient(colors: [(morning ? AZ.gold : AZ.violet).opacity(0.16), .clear],
+            Ink.window.ignoresSafeArea()
+            RadialGradient(colors: [(morning ? Ink.gold : Ink.violet).opacity(0.16), .clear],
                            center: UnitPoint(x: 0.5, y: 0.05), startRadius: 0, endRadius: 300)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill((morning ? AZ.gold : AZ.violet).opacity(0.18))
+                        Circle().fill((morning ? Ink.gold : Ink.violet).opacity(0.18))
                         Image(systemName: morning ? "sunrise.fill" : "sunset.fill").font(.system(size: 19))
-                            .foregroundColor(morning ? AZ.gold : AZ.violet)
+                            .foregroundColor(morning ? Ink.gold : Ink.violet)
                     }
                     .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(session.kind.title).font(AZFont.ui(20, .bold))
-                        Text(tr("اضغط على الذِكر كل ما تقوله… والعدّاد بيعدّ معاك")).font(AZFont.ui(11.5)).foregroundColor(AZ.muted)
+                        Text(tr("اضغط على الذِكر كل ما تقوله… والعدّاد بيعدّ معاك")).font(AZFont.ui(11.5)).foregroundColor(Ink.muted)
                     }
                     Spacer()
                     // switch morning / evening
@@ -201,14 +202,14 @@ struct AdhkarView: View {
                             Button { session.start(k) } label: {
                                 Text(k == .morning ? tr("الصباح") : tr("المساء"))
                                     .font(AZFont.ui(11, .semibold))
-                                    .foregroundColor(session.kind == k ? AZ.navy : AZ.muted)
+                                    .foregroundColor(session.kind == k ? Ink.onAccent : Ink.muted)
                                     .padding(.horizontal, 10).padding(.vertical, 5)
-                                    .background(Capsule().fill(session.kind == k ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                                    .background(Capsule().fill(session.kind == k ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Color.clear)))
                             }.buttonStyle(.plain)
                         }
                     }
                     .padding(2)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
+                    .background(Capsule().fill(Ink.wash(0.06)))
                 }
 
                 // progress
@@ -216,13 +217,13 @@ struct AdhkarView: View {
                     HStack {
                         Text(trf("خلّصت %@ من %@", AR.num(session.completed), AR.num(items.count)))
                         Spacer()
-                        if session.completed == items.count { Text(tr("تقبّل الله… ما شاء الله")).foregroundColor(AZ.lime) }
+                        if session.completed == items.count { Text(tr("تقبّل الله… ما شاء الله")).foregroundColor(Ink.accent) }
                     }
-                    .font(AZFont.ui(11, .medium)).foregroundColor(AZ.muted)
+                    .font(AZFont.ui(11, .medium)).foregroundColor(Ink.muted)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.08))
-                            Capsule().fill(AZ.accentGradient)
+                            Capsule().fill(Ink.wash(0.08))
+                            Capsule().fill(Ink.accentGradient)
                                 .frame(width: max(6, g.size.width * CGFloat(session.completed) / CGFloat(max(1, items.count))))
                         }
                     }
@@ -237,7 +238,8 @@ struct AdhkarView: View {
             }
             .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 16)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .frame(width: 520, height: 680)
     }
 
@@ -248,13 +250,13 @@ struct AdhkarView: View {
                 let done = c >= d.count
                 Button { session.tap(d) } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let note = d.note { Text(note).font(AZFont.ui(10.5, .bold)).foregroundColor(AZ.gold) }
+                        if let note = d.note { Text(note).font(AZFont.ui(10.5, .bold)).foregroundColor(Ink.gold) }
                         Text(d.text)
                             .font(AZFont.ui(20, .medium))
                             .lineSpacing(8)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                            .foregroundColor(done ? AZ.muted : .white)
+                            .foregroundColor(done ? Ink.muted : Ink.text)
                         HStack {
                             Spacer()
                             HStack(spacing: 5) {
@@ -262,15 +264,15 @@ struct AdhkarView: View {
                                 Text(d.count == 1 ? (done ? tr("تم") : tr("مرة")) : "\(AR.num(c)) / \(AR.num(d.count))")
                             }
                             .font(AZFont.ui(11, .bold))
-                            .foregroundColor(done ? AZ.navy : AZ.lime)
+                            .foregroundColor(done ? Ink.onAccent : Ink.accent)
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(done ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(AZ.lime.opacity(0.12))))
+                            .background(Capsule().fill(done ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Ink.accent.opacity(0.12))))
                         }
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(AZ.cardGradient))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(done ? AZ.lime.opacity(0.35) : AZ.line, lineWidth: done ? 0.8 : 0.5))
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Ink.card))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(done ? Ink.accent.opacity(0.35) : Ink.line, lineWidth: done ? 0.8 : 0.5))
                     .opacity(done ? 0.7 : 1)
                     .contentShape(Rectangle())
                 }

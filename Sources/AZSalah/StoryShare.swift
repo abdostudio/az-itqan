@@ -212,19 +212,19 @@ struct StoryShareView: View {
     @ObservedObject var model: StoryShareModel
     var body: some View {
         ZStack {
-            AZ.deepGradient.ignoresSafeArea()
+            Ink.window.ignoresSafeArea()
             HStack(alignment: .top, spacing: 22) {
                 StoryCard(item: model.item)
                     .scaleEffect(0.5, anchor: .topLeading)
                     .frame(width: 270, height: 480, alignment: .topLeading)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Ink.wash(0.12)))
                     .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(tr("شارك ستوري")).font(AZFont.ui(19, .bold)).foregroundColor(.white)
+                    Text(tr("شارك ستوري")).font(AZFont.ui(19, .bold)).foregroundColor(Ink.text)
                     Text(tr("كل مرة بيطلع كارت جديد… ذِكر أو دعاء أو آية أو حديث"))
-                        .font(AZFont.ui(11.5)).foregroundColor(AZ.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(AZFont.ui(11.5)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
 
                     label(tr("النوع"))
                     chips([(tr("متنوّع"), nil)] + StoryPool.kinds.map { (StoryItem(kind: $0, text: "", source: "").title, $0) },
@@ -235,21 +235,21 @@ struct StoryShareView: View {
 
                     Button { withAnimation(.easeInOut(duration: 0.2)) { model.shuffle() } } label: {
                         Label(tr("غيّر الكارت"), systemImage: "arrow.triangle.2.circlepath")
-                            .font(AZFont.ui(12.5, .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.08)))
+                            .font(AZFont.ui(12.5, .semibold)).foregroundColor(Ink.text).frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(Ink.wash(0.08)))
                     }.buttonStyle(.plain)
 
-                    Divider().overlay(AZ.line)
+                    Divider().overlay(Ink.line)
 
                     HStack(spacing: 8) {
                         action(tr("حفظ"), "arrow.down.circle", primary: true) { save() }
                         action(tr("نسخ"), "doc.on.doc", primary: true) { copy() }
                     }
                     Text(tr("احفظها أو انسخها… وابعتها لموبايلك عشان تنزّلها ستوري أو حالة"))
-                        .font(AZFont.ui(11)).foregroundColor(AZ.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(AZFont.ui(11)).foregroundColor(Ink.muted).fixedSize(horizontal: false, vertical: true)
 
                     if !model.status.isEmpty {
-                        Text(model.status).font(AZFont.ui(11.5)).foregroundColor(AZ.lime)
+                        Text(model.status).font(AZFont.ui(11.5)).foregroundColor(Ink.accent)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -258,6 +258,8 @@ struct StoryShareView: View {
             }
             .padding(22)
         }
+        .foregroundColor(Ink.text)
+        .modifier(Themed())
         .frame(width: 636, height: 524)
     }
 
@@ -267,17 +269,17 @@ struct StoryShareView: View {
                 let on = o.1 == selected
                 Button { withAnimation(.easeInOut(duration: 0.15)) { pick(o.1) } } label: {
                     Text(o.0).font(AZFont.ui(11, on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.75)
-                        .foregroundColor(on ? AZ.navy : AZ.muted)
+                        .foregroundColor(on ? Ink.onAccent : Ink.muted)
                         .frame(maxWidth: .infinity).padding(.vertical, 5)
-                        .background(Capsule().fill(on ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.clear)))
+                        .background(Capsule().fill(on ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Color.clear)))
                 }.buttonStyle(.plain)
             }
         }
-        .padding(2).background(Capsule().fill(Color.white.opacity(0.06)))
+        .padding(2).background(Capsule().fill(Ink.wash(0.06)))
     }
 
     private func label(_ s: String) -> some View {
-        Text(s).font(AZFont.ui(11, .semibold)).foregroundColor(AZ.muted)
+        Text(s).font(AZFont.ui(11, .semibold)).foregroundColor(Ink.muted)
     }
 
     private func action(_ title: String, _ icon: String, primary: Bool = false, _ run: @escaping () -> Void) -> some View {
@@ -286,9 +288,9 @@ struct StoryShareView: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 Text(title).font(AZFont.ui(12, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundColor(primary ? AZ.navy : .white)
+            .foregroundColor(primary ? Ink.onAccent : Ink.text)
             .frame(maxWidth: .infinity).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9).fill(primary ? AnyShapeStyle(AZ.accentGradient) : AnyShapeStyle(Color.white.opacity(0.08))))
+            .background(RoundedRectangle(cornerRadius: 9).fill(primary ? AnyShapeStyle(Ink.accentGradient) : AnyShapeStyle(Ink.wash(0.08))))
         }.buttonStyle(.plain)
     }
 
@@ -333,7 +335,7 @@ final class StoryShareWindowController {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .darkAqua)
+            w.appearance = Ink.appearance
             w.animationBehavior = .none
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: StoryShareView(model: m).environment(\.layoutDirection, Lang.dir))
@@ -345,6 +347,7 @@ final class StoryShareWindowController {
         }
         if let start { model?.set(start) }
         NSApp.activate(ignoringOtherApps: true)
+        window?.appearance = Ink.appearance
         window?.makeKeyAndOrderFront(nil)
     }
 }
