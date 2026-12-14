@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -20,7 +20,7 @@ namespace AZItqan
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-            left.Children.Add(UI.Text(label, 13, Brushes.White));
+            left.Children.Add(UI.Text(label, 13, Ink.Text));
             if (hint != null) left.Children.Add(UI.Text(hint, 10.5, AZ.Muted));
             g.Children.Add(left);
             var fe = control as FrameworkElement; if (fe != null) { fe.VerticalAlignment = VerticalAlignment.Center; }
@@ -29,7 +29,7 @@ namespace AZItqan
         }
         public static StackPanel Stepper(int value, int min, int max, int step, Func<int, string> fmt, Action<int> set)
         {
-            int v = value; var lbl = UI.Text(fmt(v), 13, Brushes.White, true, TextWrapping.NoWrap); lbl.MinWidth = 66; lbl.TextAlignment = TextAlignment.Center; lbl.VerticalAlignment = VerticalAlignment.Center;
+            int v = value; var lbl = UI.Text(fmt(v), 13, Ink.Text, true, TextWrapping.NoWrap); lbl.MinWidth = 66; lbl.TextAlignment = TextAlignment.Center; lbl.VerticalAlignment = VerticalAlignment.Center;
             Func<string, Border> btn = s => new Border { Child = UI.Text(s, 15, AZ.Lime, true), Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = AZ.Soft, Cursor = Cursors.Hand };
             var minus = btn("−"); var plus = btn("+");
             ((TextBlock)minus.Child).HorizontalAlignment = HorizontalAlignment.Center; ((TextBlock)minus.Child).VerticalAlignment = VerticalAlignment.Center;
@@ -52,202 +52,6 @@ namespace AZItqan
         public static void Open(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
     }
 
-    // =========================================================================== Settings
-    public sealed class SettingsWindow : Window
-    {
-        readonly AppSettings s = AppSettings.I; readonly PrayerEngine engine; readonly Action testLock; readonly Action<string> restart;
-        readonly ContentControl body = new ContentControl(); readonly List<Border> tabs = new List<Border>(); int tab;
-        public SettingsWindow(PrayerEngine e, Action testLock, Action<string> restart)
-        {
-            engine = e; this.testLock = testLock; this.restart = restart;
-            Title = L.tr("الإعدادات") + " — AZ Itqan"; Width = 600; Height = 740; MaxHeight = SystemParameters.WorkArea.Height - 8; MaxWidth = SystemParameters.WorkArea.Width - 8; MinHeight = 420; Background = AZ.DeepGradient; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Icon = AppIcon.Wpf;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
-            var root = new Grid { Margin = new Thickness(20, 16, 14, 16) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
-            var bar = new Border { CornerRadius = new CornerRadius(UI.R), Background = AZ.Soft, Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 12) };
-            var row = new UniformGrid { Rows = 1 };
-            string[] names = { "الأساسي", "التذكير", "العطاء", "متقدم" };
-            for (int i = 0; i < 4; i++)
-            {
-                int idx = i;
-                var b = new Border { CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(0, 7, 0, 7), Cursor = Cursors.Hand, Child = UI.Text(L.tr(names[i]), 13, Brushes.White, true, TextWrapping.NoWrap) };
-                ((TextBlock)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
-                b.MouseLeftButtonUp += (a, c) => Select(idx); tabs.Add(b); row.Children.Add(b);
-            }
-            bar.Child = row; root.Children.Add(bar);
-            Grid.SetRow(body, 1); root.Children.Add(body); Content = root;
-            Select(0);
-            Closing += (a, c) => { c.Cancel = true; Hide(); };
-        }
-        public void ShowTab(int t) { Select(t); ShowIt(); }
-        public void ShowIt() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); Topmost = true; Topmost = false; }
-
-        void Select(int i)
-        {
-            tab = i;
-            for (int k = 0; k < tabs.Count; k++) { tabs[k].Background = k == i ? (Brush)AZ.AccentGradient : Brushes.Transparent; ((TextBlock)tabs[k].Child).Foreground = k == i ? AZ.Navy : AZ.Muted; }
-            UIElement page = i == 0 ? Basic() : i == 1 ? Reminders() : i == 2 ? Giving() : Advanced();
-            var sv = UI.Scroll(page); sv.Padding = new Thickness(0, 0, 8, 0); body.Content = sv;
-        }
-
-        // ---- الأساسي
-        UIElement Basic()
-        {
-            var p = new StackPanel();
-            if (!s.LocationConfirmed || !s.TimeZoneMatches)
-            {
-                var warn = new StackPanel();
-                warn.Children.Add(UI.Text(!s.LocationConfirmed ? L.tr("أكّد مدينتك الأول") : L.tr("توقيت المدينة المختارة مختلف عن توقيت جهازك"), 13, AZ.Gold, true));
-                warn.Children.Add(UI.Text(L.tr("شاشة الصلاة مش هتقفل الجهاز لحد ما مدينتك تبقى صح، عشان ما تظهرش في وقت غلط."), 11.5, AZ.Muted));
-                var ok = new PillButton(L.tr("أيوه، دي مدينتي ✓"), true); ok.HorizontalAlignment = HorizontalAlignment.Left; ok.Margin = new Thickness(0, 8, 0, 0); ok.Click += () => { s.LocationConfirmed = true; Select(0); };
-                warn.Children.Add(ok);
-                var c = UI.Card(warn, 14, new Thickness(14, 12, 14, 12), UI.Tint(AZ.Gold, 0.10), UI.Tint(AZ.Gold, 0.45)); c.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(c);
-            }
-            p.Children.Add(W.Section(L.tr("المدينة")));
-            var city = Cities.ById(s.CityId) ?? Cities.All[0];
-            p.Children.Add(UI.Text("📍 " + city.Display + " — " + city.CountryDisplay, 14, Brushes.White, true));
-            TextBox search; var sf = UI.Field(out search, "", null); sf.Margin = new Thickness(0, 8, 0, 6); p.Children.Add(sf);
-            search.ToolTip = L.tr("المدينة");
-            var results = new StackPanel(); p.Children.Add(results);
-            search.TextChanged += (a, b) =>
-            {
-                results.Children.Clear();
-                if (search.Text.Trim().Length == 0) return;
-                foreach (var c in Cities.Search(search.Text).Take(8))
-                {
-                    var cc = c; var it = new Border { Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(UI.R), Cursor = Cursors.Hand, Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 3), Child = UI.Text(cc.Display + " — " + cc.CountryDisplay, 12.5, Brushes.White) };
-                    it.MouseEnter += (x, y) => it.Background = AZ.Soft; it.MouseLeave += (x, y) => it.Background = AZ.Softer;
-                    it.MouseLeftButtonUp += (x, y) => { s.CityId = cc.Id; s.MethodId = cc.Method; s.LocationConfirmed = true; Select(0); };
-                    results.Children.Add(it);
-                }
-            };
-            // today's times
-            var tg = new UniformGrid { Columns = 6, Margin = new Thickness(0, 8, 0, 0) };
-            foreach (var pr in Prayers.All)
-            {
-                var n = UI.Text(pr.Arabic(), 11, AZ.Muted, false, TextWrapping.NoWrap); n.HorizontalAlignment = HorizontalAlignment.Center;
-                var t = UI.Text(engine.Today.ContainsKey(pr) ? AR.Time(engine.Today[pr], engine.Tz) : "—", 13, Brushes.White, true, TextWrapping.NoWrap); t.HorizontalAlignment = HorizontalAlignment.Center;
-                tg.Children.Add(UI.VStack(n, t));
-            }
-            p.Children.Add(UI.Card(tg, 12, new Thickness(6, 8, 6, 8)));
-            p.Children.Add(UI.Text(L.trf("المنطقة الزمنية: %@", city.Tz), 10.5, AZ.Muted));
-
-            p.Children.Add(W.Section(L.tr("اللغة")));
-            var lang = new Dropdown(new[] { "العربية", "English" }, s.Language == "en" ? 1 : 0, 110);
-            lang.Selected += i => { var v = i == 1 ? "en" : "ar"; if (v != s.Language) { s.Language = v; restart(L.tr("اللغة")); } };
-            p.Children.Add(W.Row(L.tr("اللغة"), lang));
-            var dia = new Dropdown(new[] { L.tr("مصري"), L.tr("سعودي") }, s.DialectCode == "sa" ? 1 : 0, 110);
-            dia.Selected += i => { var v = i == 1 ? "sa" : "eg"; if (v != s.DialectCode) { s.DialectCode = v; restart(L.tr("اللهجة")); } };
-            p.Children.Add(W.Row(L.tr("اللهجة"), dia, L.tr("بتغيّر كلام الأداة بس… القرآن والأحاديث والأذكار زي ما هي.")));
-
-            p.Children.Add(W.Section(L.tr("شاشة الصلاة")));
-            p.Children.Add(W.Row(L.tr("اقفل الشاشة وقت الأذان"), W.Tog(s.LockEnabled, v => s.LockEnabled = v), L.tr("الشاشة مش بتفتح لوحدها… بتفتح بس لما تأكد إنك صلّيت (أو تأجّل / طوارئ).")));
-            var pw = new WrapPanel();
-            foreach (var pr in Prayers.Fard)
-            {
-                var pp = pr; var b = new PillButton(pr.Arabic(), s.LockPrayers.Contains(pr.Key()), AZ.Lime, 11.5);
-                b.Click += () => { s.ToggleLock(pp, !s.LockPrayers.Contains(pp.Key())); Select(0); }; pw.Children.Add(b);
-            }
-            var pwr = new Border { Child = pw, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(UI.R), Background = AZ.Softer, Margin = new Thickness(0, 0, 0, 5) }; p.Children.Add(pwr);
-            p.Children.Add(W.Row(L.tr("زرار «صلّيت» يظهر بعد"), W.Stepper(s.DoneAfterMinutes, 0, 15, 1, W.Min(), v => s.DoneAfterMinutes = v)));
-            p.Children.Add(W.Row(L.tr("عدد مرات التأجيل في الصلاة"), W.Stepper(s.MaxSnoozes, 0, 2, 1, W.Plain(), v => s.MaxSnoozes = v)));
-            p.Children.Add(W.Row(L.tr("مدة التأجيل"), W.Stepper(s.SnoozeMinutes, 1, 15, 1, W.Min(), v => s.SnoozeMinutes = v)));
-            p.Children.Add(W.Row(L.tr("التأجيل متاح بس في أول"), W.Stepper(s.SnoozeWindowMinutes, 1, 30, 1, W.Min(), v => s.SnoozeWindowMinutes = v)));
-            p.Children.Add(W.Row(L.tr("بعد الطوارئ، اقفل تاني بعد"), W.Stepper(s.FollowUpMinutes, 5, 60, 5, W.Min(), v => s.FollowUpMinutes = v)));
-            p.Children.Add(W.Row(L.tr("ما تقفلش وأنا في ميتنج (Zoom / Teams / Meet / FaceTime)"), W.Tog(s.DeferInMeetings, v => s.DeferInMeetings = v)));
-            var test = new PillButton("▶ " + L.tr("جرّب شاشة الصلاة"), true); test.HorizontalAlignment = HorizontalAlignment.Left; test.Margin = new Thickness(0, 6, 0, 0); test.Click += () => testLock(); p.Children.Add(test);
-            return p;
-        }
-
-        // ---- التذكير
-        UIElement Reminders()
-        {
-            var p = new StackPanel();
-            p.Children.Add(W.Section(L.tr("التنبيهات والتذكير")));
-            p.Children.Add(W.Row(L.tr("تنبيه قبل الأذان"), W.Stepper(s.PreAlertMinutes, 0, 30, 5, W.Min(), v => s.PreAlertMinutes = v)));
-            p.Children.Add(W.Row(L.tr("الذِكر يتغير كل"), W.Stepper(s.ReminderMinutes, 0, 120, 5, W.Min(), v => s.ReminderMinutes = v)));
-            p.Children.Add(W.Row(L.tr("مدة ظهور الذِكر"), W.Stepper(s.PeekSeconds, 4, 30, 1, v => L.trf("%@ ثانية", AR.Num(v)), v => s.PeekSeconds = v)));
-            p.Children.Add(W.Row(L.tr("تذكير بفلسطين ضمن التذكيرات"), W.Tog(s.PalestineReminders, v => s.PalestineReminders = v)));
-            p.Children.Add(W.Row(L.tr("تذكير بأذكار الصباح (بعد الفجر) والمساء (بعد العصر)"), W.Tog(s.AdhkarReminders, v => s.AdhkarReminders = v)));
-            p.Children.Add(W.Row(L.tr("تذكير بأيام الصيام (الاثنين والخميس، الأيام البيض، عرفة، عاشوراء، ست شوال…)"), W.Tog(s.FastingReminders, v => s.FastingReminders = v)));
-            p.Children.Add(W.Row(L.tr("تذكير بصلاة الضحى (نص الوقت بين الشروق والظهر)"), W.Tog(s.DuhaReminder, v => s.DuhaReminder = v)));
-            p.Children.Add(W.Row(L.tr("تذكير بقيام الليل (أول الثلث الأخير من الليل)"), W.Tog(s.QiyamReminder, v => s.QiyamReminder = v)));
-            p.Children.Add(W.Section(L.tr("ورد القرآن اليومي")));
-            p.Children.Add(W.Row(L.tr("تذكير بالورد اليومي في النوتش"), W.Tog(s.WirdEnabled, v => s.WirdEnabled = v)));
-            p.Children.Add(W.Row(L.tr("وردي كل يوم"), W.Stepper(s.WirdPages, 1, 20, 1, v => L.trf("%@ صفحة", AR.Num(v)), v => s.WirdPages = v)));
-            var after = new Dropdown(Prayers.Fard.Select(x => x.Arabic()).ToList(), Math.Max(0, Array.IndexOf(Prayers.Fard, Prayers.FromKey(s.WirdAfter))), 90);
-            after.Selected += i => s.WirdAfter = Prayers.Fard[i].Key();
-            p.Children.Add(W.Row(L.tr("فكّرني بعد صلاة"), after));
-            p.Children.Add(W.Section(L.tr("صلة الرحم")));
-            p.Children.Add(W.Row(L.tr("صلة الرحم"), W.Tog(s.RahimReminders, v => s.RahimReminders = v)));
-            p.Children.Add(W.Row(L.tr("كل جمعة"), W.Tog(s.RahimWeekly, v => s.RahimWeekly = v)));
-            p.Children.Add(W.Row(L.tr("رمضان والعيدين"), W.Tog(s.RahimSeasons, v => s.RahimSeasons = v)));
-            p.Children.Add(W.Section(L.tr("عاوز أنام")));
-            p.Children.Add(W.Row(L.tr("فكّرني أنام بدري عشان ألحق الفجر"), W.Tog(s.SleepReminder, v => s.SleepReminder = v)));
-            p.Children.Add(W.Row(L.tr("ساعات قبل الفجر"), W.Stepper(s.SleepHours, 6, 9, 1, W.Plain(), v => s.SleepHours = v)));
-            p.Children.Add(W.Section(L.tr("الصوت")));
-            p.Children.Add(W.Row(L.tr("صوت مع الأذان"), W.Tog(s.SoundEnabled, v => s.SoundEnabled = v)));
-            var names = new List<string> { L.tr("أذان منوّع (كل مرة مختلف)") }; names.AddRange(AdhanPlayer.Voices.Select(v => v.Name)); names.Add(L.tr("نغمة قصيرة"));
-            var ids = new List<string> { "adhan-mix" }; ids.AddRange(AdhanPlayer.Voices.Select(v => v.Id)); ids.Add("beep");
-            var snd = new Dropdown(names, Math.Max(0, ids.IndexOf(s.SoundName)), 190); snd.Selected += i => s.SoundName = ids[i];
-            p.Children.Add(W.Row(L.tr("الصوت"), snd));
-            p.Children.Add(W.Row(L.tr("علو الصوت"), W.Stepper((int)Math.Round(s.AdhanVolume * 100), 10, 100, 10, v => AR.Num(v) + "%", v => s.AdhanVolume = v / 100.0)));
-            var play = new PillButton("▶", false); play.Click += () => AdhanPlayer.Play(s); var stop = new PillButton("■", false, AZ.Coral); stop.Click += () => AdhanPlayer.Stop();
-            var pr = new StackPanel { Orientation = Orientation.Horizontal }; pr.Children.Add(play); pr.Children.Add(stop); pr.Margin = new Thickness(0, 4, 0, 0);
-            p.Children.Add(pr);
-            p.Children.Add(W.Section(L.tr("صلّي مع صاحبك")));
-            p.Children.Add(W.Row(L.tr("صلّي مع صاحبك"), W.Tog(s.BuddyEnabled, v => s.BuddyEnabled = v)));
-            TextBox nb; var nf = UI.Field(out nb, s.BuddyName, null, 160); nb.TextChanged += (a, b) => s.BuddyName = nb.Text; p.Children.Add(W.Row(L.tr("اسمه"), nf));
-            TextBox pb; var pf = UI.Field(out pb, s.BuddyPhone, null, 160, true); pb.TextChanged += (a, b) => s.BuddyPhone = pb.Text; p.Children.Add(W.Row(L.tr("رقم واتساب (اختياري)"), pf));
-            return p;
-        }
-
-        // ---- العطاء
-        UIElement Giving()
-        {
-            var p = new StackPanel();
-            p.Children.Add(W.Section(L.tr("الصدقة والزكاة")));
-            var dd = new Dropdown(new[] { L.tr("مقفول"), L.tr("كل يوم (بعد الظهر)"), L.tr("كل جمعة") }, s.SadaqaReminder == "off" ? 0 : s.SadaqaReminder == "friday" ? 2 : 1, 170);
-            dd.Selected += i => s.SadaqaReminder = i == 0 ? "off" : i == 2 ? "friday" : "daily";
-            p.Children.Add(W.Row(L.tr("تذكير بالصدقة"), dd));
-            TextBox cb; var cf = UI.Field(out cb, Zakat.Currency, null, 110); cb.TextChanged += (a, b) => Zakat.Currency = cb.Text; p.Children.Add(W.Row(L.tr("العملة"), cf));
-            p.Children.Add(UI.Text(L.tr("حاسبة الزكاة نفسها في النوتش ← قسم «العطاء»."), 11.5, AZ.Muted));
-            return p;
-        }
-
-        // ---- متقدم
-        UIElement Advanced()
-        {
-            var p = new StackPanel();
-            p.Children.Add(W.Section(L.tr("طريقة الحساب")));
-            var methods = CalcMethod.All; int mi = methods.FindIndex(m => m.Id == s.MethodId);
-            var md = new Dropdown(methods.Select(m => m.Arabic).ToList(), Math.Max(0, mi), 260); md.Selected += i => s.MethodId = methods[i].Id;
-            p.Children.Add(W.Row(L.tr("طريقة الحساب"), md));
-            var asr = new Dropdown(new[] { L.tr("الجمهور (شافعي/مالكي/حنبلي)"), L.tr("حنفي") }, s.Hanafi ? 1 : 0, 220); asr.Selected += i => s.Hanafi = i == 1;
-            p.Children.Add(W.Row(L.tr("حساب العصر"), asr));
-            var hl = new Dropdown(new[] { L.tr("حسب الزاوية (افتراضي)"), L.tr("منتصف الليل"), L.tr("سُبع الليل") }, (int)s.HighLatRule, 200); hl.Selected += i => s.HighLatRule = (HighLat)i;
-            p.Children.Add(W.Row(L.tr("البلاد البعيدة عن خط الاستواء"), hl));
-            p.Children.Add(W.Section(L.tr("تعديل المواعيد بالدقايق (عشان تطابق مسجدك)")));
-            foreach (var pr in Prayers.All)
-            {
-                var pp = pr; p.Children.Add(W.Row(pr.Arabic(), W.Stepper(s.Offset(pr), -30, 30, 1, v => (v > 0 ? "+" : "") + AR.Num(v), v => s.SetOffset(pp, v))));
-            }
-            p.Children.Add(W.Row(L.tr("تعديل التاريخ الهجري (رؤية الهلال)"), W.Stepper(s.HijriAdjust, -2, 2, 1, v => (v > 0 ? "+" : "") + AR.Num(v), v => s.HijriAdjust = v)));
-            p.Children.Add(W.Section(L.tr("عام")));
-            p.Children.Add(W.Row(L.tr("يفتح مع تشغيل ويندوز"), W.Tog(s.StartWithWindows, v => { s.StartWithWindows = v; Autostart.Apply(v); })));
-            var upd = UI.Text(UpdateChecker.I.Status, 11, AZ.Muted);
-            UpdateChecker.I.StatusChanged += () => { try { upd.Text = UpdateChecker.I.Status; } catch { } };
-            var chk = new PillButton(L.tr("شيّك على التحديثات"), true); chk.Click += () => UpdateChecker.I.Check(true);
-            var ur = new StackPanel(); ur.Children.Add(chk); ur.Children.Add(upd);
-            p.Children.Add(W.Row(L.trf("النسخة %@", UpdateChecker.Current), ur));
-            var rel = UpdateChecker.I.Latest;
-            if (rel != null) { var dl = new PillButton(L.tr("حمّل التحديث"), true); dl.Click += () => UpdateChecker.I.DownloadAndInstall(null, null); p.Children.Add(W.Row(L.trf("فيه نسخة جديدة: %@", rel.Version), dl)); }
-            var cr = UI.Text(AdhanPlayer.Credits, 10.5, AZ.Muted); cr.Margin = new Thickness(2, 14, 2, 2); p.Children.Add(cr);
-            p.Children.Add(UI.Text("Amiri Quran — SIL Open Font License", 10.5, AZ.Muted));
-            return p;
-        }
-    }
-
     // =========================================================================== Journal
     public sealed class JournalWindow : Window
     {
@@ -257,7 +61,7 @@ namespace AZItqan
             WindowStartupLocation = WindowStartupLocation.CenterScreen; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             Closing += (a, c) => { c.Cancel = true; Hide(); };
         }
-        public void ShowIt() { Build(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
+        public void ShowIt() { Background = AZ.DeepGradient; Build(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
 
         void Build()
         {
@@ -271,8 +75,8 @@ namespace AZItqan
             foreach (var sName in AZItqan.Content.SurahChips)
             {
                 string name = sName; var b = new PillButton(AZItqan.Content.SurahDisplay(name), picked.Contains(name), AZ.Gold, 11.5);
-                b.Click += () => { if (!picked.Remove(name)) picked.Add(name); b.Opacity = 1; b.Background = picked.Contains(name) ? AZ.B(AZ.GoldHex, 0.45) : UI.Tint(AZ.Gold, 0.12); };
-                if (picked.Contains(name)) b.Background = AZ.B(AZ.GoldHex, 0.45);
+                b.Click += () => { if (!picked.Remove(name)) picked.Add(name); b.Opacity = 1; b.Background = picked.Contains(name) ? AZ.B(Ink.GoldHex, 0.45) : UI.Tint(AZ.Gold, 0.12); };
+                if (picked.Contains(name)) b.Background = AZ.B(Ink.GoldHex, 0.45);
                 chips.Children.Add(b);
             }
             p.Children.Add(chips);
@@ -283,26 +87,15 @@ namespace AZItqan
             save.Click += () => { Journal.Save(new JournalEntry { Ayah = ay.Text, ReadNext = rd.Text, DuaSelf = du.Text, Surahs = picked.ToList() }, DateTime.Now); saved.Text = L.tr("اتحفظت ✓ تقبّل الله"); };
             p.Children.Add(save); saved.Margin = new Thickness(2, 6, 0, 0); p.Children.Add(saved);
 
-            p.Children.Add(W.Section(L.tr("تقرير الأسبوع")));
-            p.Children.Add(UI.Text(L.trf("%@/٧ أيام الأسبوع ده", AR.Num(Journal.DaysWrittenThisWeek)), 12, AZ.Gold, true));
-            foreach (var d in Journal.Week())
-            {
-                if (d.Value.IsEmpty) continue;
-                var cardBody = new StackPanel();
-                cardBody.Children.Add(UI.Text(AR.Weekday(d.Key) + " · " + AR.Num(d.Key.Day), 11.5, AZ.Gold, true));
-                if (d.Value.Ayah.Length > 0) cardBody.Children.Add(UI.Text("📖 " + d.Value.Ayah, 12, Brushes.White));
-                if (d.Value.Surahs.Count > 0 || d.Value.ReadNext.Length > 0) cardBody.Children.Add(UI.Text("🕌 " + string.Join("، ", d.Value.Surahs.Select(AZItqan.Content.SurahDisplay)) + (d.Value.ReadNext.Length > 0 ? " " + d.Value.ReadNext : ""), 12, Brushes.White));
-                if (d.Value.DuaSelf.Length > 0) cardBody.Children.Add(UI.Text("🤲 " + d.Value.DuaSelf, 12, Brushes.White));
-                foreach (var t in cardBody.Children.OfType<TextBlock>()) t.FontFamily = AZ.Ui;
-                var c = UI.Card(cardBody, 12, new Thickness(12, 8, 12, 8)); c.Margin = new Thickness(0, 6, 0, 0); p.Children.Add(c);
-            }
-            var sug = Journal.Suggestion(); if (sug != null) { var t = UI.Text("💡 " + sug, 12, AZ.Lime); t.Margin = new Thickness(2, 12, 2, 0); p.Children.Add(t); }
-            var news = Journal.NewSurahsThisWeek(); if (news.Count > 0) { var t = UI.Text("✨ " + L.tr("سور جديدة الأسبوع ده: ") + string.Join("، ", news.Select(AZItqan.Content.SurahDisplay)), 12, AZ.Gold); t.Margin = new Thickness(2, 6, 2, 0); p.Children.Add(t); }
-            var sv = UI.Scroll(p); var g = new Grid { Margin = new Thickness(22, 18, 16, 18) }; g.Children.Add(sv); Content = g;
+            // the week, with earlier weeks and a tap on a day to read it (re-rendered on its own so unsaved text is kept)
+            var weekHost = new ContentControl(); Action renderWeek = null;
+            renderWeek = () => weekHost.Content = JournalWeek.Build(renderWeek);
+            JournalWeek.Reset(); renderWeek(); p.Children.Add(weekHost);
+            var sug = Journal.Suggestion(); if (sug != null) { var t = UI.Text("💡 " + sug, 12, AZ.Lime); t.Margin = new Thickness(2, 12, 2, 0); p.Children.Add(t); }            var sv = UI.Scroll(p); var g = new Grid { Margin = new Thickness(22, 18, 16, 18) }; g.Children.Add(sv); Content = g;
         }
         static UIElement Q(string title, UIElement field)
         {
-            var sp = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; var t = UI.Text(title, 13.5, Brushes.White, true); t.FontFamily = AZ.Emoji; sp.Children.Add(t);
+            var sp = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; var t = UI.Text(title, 13.5, Ink.Text, true); t.FontFamily = AZ.Emoji; sp.Children.Add(t);
             if (field != null) { ((FrameworkElement)field).Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(field); }
             return sp;
         }
@@ -324,6 +117,7 @@ namespace AZItqan
         }
         public void ShowIt()
         {
+            Background = AZ.DeepGradient;
             var p = new StackPanel();
             var t = UI.Text(L.tr("إزاي أصلّي صح؟"), 24, AZ.Gold, true); t.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(t);
             var q = UI.Text(L.tr("«صلّوا كما رأيتموني أصلّي» — رواه البخاري"), 12.5, AZ.Muted); q.HorizontalAlignment = HorizontalAlignment.Center; q.Margin = new Thickness(0, 4, 0, 14); p.Children.Add(q);
@@ -332,7 +126,7 @@ namespace AZItqan
             {
                 var tip = Content_.Tips[i];
                 var fig = new PrayerFigure(PrayerFigure.Motions[i % PrayerFigure.Motions.Length]) { Width = 130, Height = 124, Margin = new Thickness(0, 0, 12, 0) };
-                var txt = UI.VStack(UI.Text((i + 1 > 9 ? "" : "") + AR.Num(i + 1) + " · " + tip.Title, 14, AZ.Lime, true), UI.Text(tip.Tip, 13, Brushes.White), UI.Text(tip.Source, 10.5, AZ.Muted));
+                var txt = UI.VStack(UI.Text((i + 1 > 9 ? "" : "") + AR.Num(i + 1) + " · " + tip.Title, 14, AZ.Lime, true), UI.Text(tip.Tip, 13, Ink.Text), UI.Text(tip.Source, 10.5, AZ.Muted));
                 ((TextBlock)txt.Children[1]).Margin = new Thickness(0, 4, 0, 4); txt.VerticalAlignment = VerticalAlignment.Center;
                 var row = new Grid(); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.Children.Add(fig); Grid.SetColumn(txt, 1); row.Children.Add(txt);
@@ -355,14 +149,14 @@ namespace AZItqan
             WindowStartupLocation = WindowStartupLocation.CenterScreen; SourceInitialized += (a, b) => Native.DarkTitleBar(this);
             Closing += (a, c) => { c.Cancel = true; Hide(); };
         }
-        public void ShowIt() { Build(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
+        public void ShowIt() { Background = AZ.DeepGradient; Build(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
 
         void Build()
         {
             var adj = AppSettings.I.HijriAdjust; var goals = RamadanPlan.Goals(); var p = new StackPanel();
             p.Children.Add(W.Title("🌙 " + L.tr("خطتي لرمضان")));
             int? day = RamadanPlan.DayOfRamadan(DateTime.Now, adj); int days = RamadanPlan.DaysUntil(DateTime.Now, adj);
-            p.Children.Add(UI.Text(day.HasValue ? L.trf("رمضان كريم · اليوم %@ من رمضان", AR.Num(day.Value)) : L.trf("رمضان بعد %@ يوم إن شاء الله", AR.Num(days)), 14, Brushes.White, true));
+            p.Children.Add(UI.Text(day.HasValue ? L.trf("رمضان كريم · اليوم %@ من رمضان", AR.Num(day.Value)) : L.trf("رمضان بعد %@ يوم إن شاء الله", AR.Num(days)), 14, Ink.Text, true));
             p.Children.Add(UI.Text(L.tr("اكتب أهدافك من دلوقتي… وهنفكّرك بيها في رمضان بإذن الله"), 11.5, AZ.Muted));
             var addRow = new Grid { Margin = new Thickness(0, 14, 0, 6) }; addRow.ColumnDefinitions.Add(new ColumnDefinition()); addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             TextBox tb; var f = UI.Field(out tb, "", null); addRow.Children.Add(f);
@@ -385,7 +179,7 @@ namespace AZItqan
                 var box = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1.5), BorderBrush = goal.Done ? AZ.Lime : AZ.Muted, Background = goal.Done ? AZ.Lime : Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 10, 0),
                     Child = new TextBlock { Text = goal.Done ? "✓" : "", Foreground = AZ.Navy, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 13 } };
                 box.MouseLeftButtonUp += (a, e) => { goal.Done = !goal.Done; RamadanPlan.Save(goals); Build(); };
-                var t = UI.Text(goal.Text, 13.5, goal.Done ? AZ.Muted : Brushes.White); t.TextDecorations = goal.Done ? TextDecorations.Strikethrough : null; t.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(t, 1);
+                var t = UI.Text(goal.Text, 13.5, goal.Done ? AZ.Muted : Ink.Text); t.TextDecorations = goal.Done ? TextDecorations.Strikethrough : null; t.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(t, 1);
                 var del = new Border { Child = UI.Text("✕", 12, AZ.Muted), Padding = new Thickness(8, 4, 8, 4), Cursor = Cursors.Hand }; Grid.SetColumn(del, 2); del.MouseLeftButtonUp += (a, e) => { goals.RemoveAll(x => x.Id == goal.Id); RamadanPlan.Save(goals); Build(); };
                 row.Children.Add(box); row.Children.Add(t); row.Children.Add(del);
                 var c = UI.Card(row, 12, new Thickness(12, 9, 8, 9)); c.Margin = new Thickness(0, 0, 0, 6); p.Children.Add(c);

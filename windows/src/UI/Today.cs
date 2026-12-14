@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -16,6 +16,7 @@ namespace AZItqan
         static UIElement Today(PageCtx c)
         {
             var e = c.Engine; var stack = new StackPanel();
+            if (c.HadithOpen != null && c.HadithOpen()) { var open = Hadith.Of(e.LocalNow); if (open != null) return HadithReader(c, open); }
             var next = e.Next;
 
             // six prayer cells, next one highlighted
@@ -24,20 +25,20 @@ namespace AZItqan
             {
                 bool isNext = p == next.Item1 && e.Today.ContainsKey(p) && next.Item2 == e.Today[p];
                 var name = Centered(p.Arabic(e.IsFriday && p == Prayer.Dhuhr), 10.5, isNext ? AZ.Lime : AZ.Muted, FontWeights.Medium);
-                var time = Centered(e.Today.ContainsKey(p) ? AR.Time(e.Today[p], e.Tz) : "—", 15, p == Prayer.Sunrise ? AZ.Muted : Brushes.White, FontWeights.SemiBold);
+                var time = Centered(e.Today.ContainsKey(p) ? AR.Time(e.Today[p], e.Tz) : "—", 15, p == Prayer.Sunrise ? AZ.Muted : Ink.Text, FontWeights.SemiBold);
                 time.Margin = new Thickness(0, 3, 0, 0);
                 cells.Children.Add(new Border
                 {
                     Child = UI.VStack(name, time), CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(2, 6, 2, 7), Margin = new Thickness(3, 0, 3, 0),
                     Background = isNext ? Gradient(AZ.C(AZ.RoyalHex, 0.55), AZ.C(AZ.IndigoHex, 0.35), 90) : (Brush)AZ.CardGradient,
-                    BorderBrush = isNext ? AZ.B(AZ.LimeHex, 0.8) : AZ.Line, BorderThickness = new Thickness(isNext ? 1 : 0.5)
+                    BorderBrush = isNext ? AZ.B(Ink.AccentHex, 0.8) : AZ.Line, BorderThickness = new Thickness(isNext ? 1 : 0.5)
                 });
             }
             stack.Children.Add(cells);
 
             // "<prayer> in <countdown>" and the violet → lime bar
             var line = UI.Semi("", 11.5);
-            var bar = new LiveBar(Gradient(AZ.C(0x5968F3), AZ.C(AZ.LimeHex), 0), 5) { Margin = new Thickness(0, 4, 0, 0) };
+            var bar = new LiveBar(Gradient(AZ.C(0x5968F3), AZ.C(Ink.AccentHex), 0), 5) { Margin = new Thickness(0, 4, 0, 0) };
             Action refresh = () =>
             {
                 var n = e.Next;
@@ -47,6 +48,9 @@ namespace AZItqan
             refresh(); c.Tickers.Add(refresh);
             stack.Children.Add(new StackPanel { Margin = new Thickness(4, 0, 4, 10), Children = { line, bar } });
 
+            var hadithToday = Hadith.Of(e.LocalNow);
+            if (hadithToday != null) stack.Children.Add(HadithRow(c, hadithToday));
+            if (FridayStore.Shows(e.FridayWindow)) stack.Children.Add(FridayCard(c));
             stack.Children.Add(Pair(RamadanCard(c), PalestineCard()));
             stack.Children.Add(Pair(WirdCard(c), AdhkarCard(c)));
 
@@ -55,8 +59,13 @@ namespace AZItqan
                 wrote ? L.trf("كتبت النهارده ✓ · %@ من ٧ الأسبوع ده", AR.Num(Journal.DaysWrittenThisWeek)) : L.tr("آية لمستك… ودعوة"),
                 wrote, () => { if (c.Actions.OpenJournal != null) c.Actions.OpenJournal(); }));
 
+            // last row: the owed prayer or the fasting note on one side, suggest / share on the other
+            var bottom = new Grid { Margin = new Thickness(0, 0, 0, 0) };
+            bottom.ColumnDefinitions.Add(new ColumnDefinition()); bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var chip = StatusChip(c);
-            if (chip != null) stack.Children.Add(chip);
+            if (chip != null) { chip.Margin = new Thickness(4, 0, 4, 0); chip.VerticalAlignment = VerticalAlignment.Center; bottom.Children.Add(chip); }
+            var share = ShareBar(); share.Margin = new Thickness(0, 0, 4, 0); share.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(share, 1); bottom.Children.Add(share);
+            stack.Children.Add(bottom);
             return stack;
         }
 
@@ -147,22 +156,22 @@ namespace AZItqan
             var unit = Centered(inRamadan ? L.tr("من رمضان") : L.tr("يوم"), 9, AZ.Muted, FontWeights.Medium);
             unit.Margin = new Thickness(0, -3, 0, 0);
             var col = UI.VStack(number, unit); col.VerticalAlignment = VerticalAlignment.Center;
-            var circle = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Background = AZ.B(AZ.GoldHex, 0.12),
-                BorderBrush = AZ.B(AZ.GoldHex, 0.35), BorderThickness = new Thickness(0.8), Child = col, Margin = new Thickness(0, 0, 9, 0) };
+            var circle = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Background = AZ.B(Ink.GoldHex, 0.12),
+                BorderBrush = AZ.B(Ink.GoldHex, 0.35), BorderThickness = new Thickness(0.8), Child = col, Margin = new Thickness(0, 0, 9, 0) };
 
             var title = UI.Semi(inRamadan ? L.tr("رمضان كريم") : L.trf("رمضان %@", AR.Num(ramadanYear)), 13);
             var sub = OneLine(pending != null ? L.trf("خطتك: %@", pending.Text) : L.tr("اكتب خطتك من دلوقتي"), 9.5, AZ.Muted);
             var texts = UI.VStack(title, sub); texts.VerticalAlignment = VerticalAlignment.Center;
 
-            var button = Capsule(goals.Count == 0 ? L.tr("سجّل خطتك") : L.tr("خطتي"), Gradient(AZ.C(AZ.GoldHex), AZ.C(AZ.LimeHex), 0), open);
-            return Box(ThreeColumns(circle, texts, button), Gradient(AZ.C(AZ.GoldHex, 0.14), AZ.C(0xFFFFFF, 0.03), 45), 74, open);
+            var button = Capsule(goals.Count == 0 ? L.tr("سجّل خطتك") : L.tr("خطتي"), Gradient(AZ.C(Ink.GoldHex), AZ.C(Ink.AccentHex), 0), open);
+            return Box(ThreeColumns(circle, texts, button), Gradient(AZ.C(Ink.GoldHex, 0.14), Ink.WashC(0.03), 45), 74, open);
         }
 
         public static FrameworkElement PalestineFlag()
         {
             var g = new Grid { Width = 18, Height = 12, FlowDirection = FlowDirection.LeftToRight };
             g.Children.Add(new Rectangle { Height = 4, VerticalAlignment = VerticalAlignment.Top, Fill = Brushes.Black });
-            g.Children.Add(new Rectangle { Height = 4, VerticalAlignment = VerticalAlignment.Center, Fill = Brushes.White });
+            g.Children.Add(new Rectangle { Height = 4, VerticalAlignment = VerticalAlignment.Center, Fill = Ink.Text });
             g.Children.Add(new Rectangle { Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Fill = AZ.B(0x149954) });
             g.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L7.5,6 L0,12 Z"), Fill = AZ.B(0xE4312B) });
             return g;
@@ -184,7 +193,7 @@ namespace AZItqan
             pick();
             var bg = new LinearGradientBrush { StartPoint = new Point(1, 0), EndPoint = new Point(0, 1) };
             bg.GradientStops.Add(new GradientStop(AZ.C(0x149954, 0.22), 0));
-            bg.GradientStops.Add(new GradientStop(AZ.C(0xFFFFFF, 0.03), 0.5));
+            bg.GradientStops.Add(new GradientStop(Ink.WashC(0.03), 0.5));
             bg.GradientStops.Add(new GradientStop(AZ.C(0xE4312B, 0.16), 1));
             return Box(UI.VStack(head, text, source), bg, 74, pick);
         }
@@ -201,7 +210,7 @@ namespace AZItqan
             StackPanel buttons = null;
             if (!done)
             {
-                var mushaf = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = AZ.B(AZ.LimeHex, 0.12), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 5, 0),
+                var mushaf = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = AZ.B(Ink.AccentHex, 0.12), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 5, 0),
                     Child = Centered("↖", 11, AZ.Lime, FontWeights.Bold) };
                 ((TextBlock)mushaf.Child).VerticalAlignment = VerticalAlignment.Center;
                 mushaf.MouseLeftButtonUp += (s, e) => OpenUrl(QuranWird.MushafUrl);
@@ -209,7 +218,7 @@ namespace AZItqan
                 buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { mushaf, read } };
             }
             return Box(ThreeColumns(RoundIcon("📖", AZ.LimeHex), TitleAndSub(title, sub, done ? AZ.Lime : AZ.Muted), buttons),
-                Gradient(AZ.C(AZ.LimeHex, 0.10), AZ.C(0xFFFFFF, 0.03), 45), 54, null);
+                Gradient(AZ.C(Ink.AccentHex, 0.10), Ink.WashC(0.03), 45), 54, null);
         }
 
         static Border AdhkarCard(PageCtx c)
@@ -230,7 +239,7 @@ namespace AZItqan
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (!string.IsNullOrEmpty(c.OwedText))
             {
-                row.Children.Add(OneLine(c.OwedText, 10.5, Brushes.White));
+                row.Children.Add(OneLine(c.OwedText, 10.5, Ink.Text));
                 var done = Capsule(L.tr("صلّيت"), AZ.AccentGradient, () => { if (c.Actions.ConfirmOwed != null) c.Actions.ConfirmOwed(); });
                 done.Margin = new Thickness(7, 0, 0, 0); row.Children.Add(done);
             }
@@ -246,14 +255,14 @@ namespace AZItqan
                 }
                 var moon = OneLine("🌙", 10.5, AZ.Gold); moon.FontFamily = AZ.Emoji; moon.Margin = new Thickness(0, 0, 6, 0);
                 row.Children.Add(moon);
-                row.Children.Add(OneLine(text, 10.5, Brushes.White));
+                row.Children.Add(OneLine(text, 10.5, Ink.Text));
                 if (status != null)
                     for (int i = 0; i < status.Dots; i++)
-                        row.Children.Add(new Ellipse { Width = 6, Height = 6, Stroke = AZ.B(AZ.GoldHex, 0.8), StrokeThickness = 1, Fill = i < status.Filled ? AZ.Gold : Brushes.Transparent,
+                        row.Children.Add(new Ellipse { Width = 6, Height = 6, Stroke = AZ.B(Ink.GoldHex, 0.8), StrokeThickness = 1, Fill = i < status.Filled ? AZ.Gold : Brushes.Transparent,
                             Margin = new Thickness(i == 0 ? 7 : 3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             }
             return UI.Round(new Border { Child = row, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(9, 3, 9, 4),
-                Margin = new Thickness(4, 8, 4, 0), Background = AZ.B(AZ.GoldHex, 0.13), BorderBrush = AZ.B(AZ.GoldHex, 0.4), BorderThickness = new Thickness(0.5) });
+                Margin = new Thickness(4, 8, 4, 0), Background = AZ.B(Ink.GoldHex, 0.13), BorderBrush = AZ.B(Ink.GoldHex, 0.4), BorderThickness = new Thickness(0.5) });
         }
     }
 }

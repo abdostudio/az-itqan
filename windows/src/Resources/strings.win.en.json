@@ -64,5 +64,19 @@
  "هيتفتح البرنامج تاني لوحده": "The app will reopen by itself",
  "يفتح مع تشغيل ويندوز": "Start with Windows",
  "＋ ضيف": "+ Add",
- "＋ ضيف حد": "+ Add someone"
+ "＋ ضيف حد": "+ Add someone",
+ "أو اختار من القايمة": "Or choose from the list",
+ "الموقع بيتحدد على جهازك بس، ومش بيتبعت لأي حد.": "Your location is worked out on this PC only and is never sent anywhere.",
+ "مدينتك": "Your city",
+ "ما قدرناش نحدّد مكانك. اختار مدينتك من تحت.": "We couldn\u0027t find your location. Choose your city below.",
+ "اختار": "Choose",
+ "مفيش مدينة بالاسم ده. جرّب اسم تاني أو اختار من القايمة تحت.": "No city with that name. Try another name or pick from the list below.",
+ "مواعيد النهارده": "Today\u0027s times",
+ "الدولة": "Country",
+ "بنحدّد مكانك…": "Finding your location…",
+ "اخترناها تلقائيًا من توقيت جهازك. لو صح اضغط تأكيد، ولو غلط اختار مدينتك من تحت.": "We picked it from your PC\u0027s time zone. If it is right, confirm it; if not, choose your city below.",
+ "فعّل «خدمة الموقع» من إعدادات ويندوز ← الخصوصية، أو اختار مدينتك من تحت.": "Turn on Location in Windows Settings \u003e Privacy, or choose your city below.",
+ "حدّد مكاني تلقائيًا": "Find my location",
+ "اكتب اسم المدينة أو الدولة…": "Type a city or country…",
+ "ابحث عن مدينتك": "Search for your city"
 }

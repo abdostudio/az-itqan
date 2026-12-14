@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -14,6 +14,12 @@ namespace AZItqan
 
         void Set(string key, object v) { k.Set(key, v); var c = Changed; if (c != null) c(); }
 
+        // Island colour (IslandTheme.swift) and how the island opens
+        public string IslandThemeId { get { return k.Str("islandTheme", "az"); } set { Set("islandTheme", value); } }
+        public int IslandColorA { get { return k.Int("islandColorA", 0x061230); } set { Set("islandColorA", value); } }
+        public int IslandColorB { get { return k.Int("islandColorB", 0x5968F3); } set { Set("islandColorB", value); } }
+        /// <summary>"hover" (half a second), "slow" (a second) or "click" (never by hovering).</summary>
+        public string NotchOpen { get { return k.Str("notchOpen", "hover"); } set { Set("notchOpen", value); } }
         // Location & calculation
         public string CityId { get { return k.Str("cityID", "cairo"); } set { Set("cityID", value); } }
         public string MethodId { get { return k.Str("methodID", "egypt"); } set { Set("methodID", value); } }
@@ -26,6 +32,8 @@ namespace AZItqan
         {
             var d = k.Dict("offsets"); d[p.Key()] = Math.Max(-30, Math.Min(30, v)); Set("offsets", d);
         }
+        /// <summary>True once the city was picked automatically from the PC's time zone (done once, on the first run).</summary>
+        public bool CityAutoDone { get { return k.Bool("cityAutoDone", false); } set { Set("cityAutoDone", value); } }
         public bool LocationConfirmed { get { return k.Bool("locationConfirmed", false); } set { Set("locationConfirmed", value); } }
 
         // Prayer screen

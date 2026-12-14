@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -12,7 +12,7 @@ namespace AZItqan
 {
     public class PageCtx
     {
-        public Action<MorningEvening.Kind> OpenReader; public string OwedText; public PrayerEngine Engine; public IslandActions Actions; public List<Action> Tickers; public Action Rebuild; public Action<Alert> Show;
+        public Action<MorningEvening.Kind> OpenReader; public Func<bool> HadithOpen; public Action<bool> SetHadithOpen; public string OwedText; public PrayerEngine Engine; public IslandActions Actions; public List<Action> Tickers; public Action Rebuild; public Action<Alert> Show;
     }
 
     /// <summary>A progress bar whose fill is set from code (cheap to update every second).</summary>
@@ -56,7 +56,7 @@ namespace AZItqan
             g.Children.Add(ic);
             var col = new StackPanel(); Grid.SetColumn(col, 1);
             col.Children.Add(UI.Text(title, 12.5, tint, true));
-            if (!string.IsNullOrEmpty(text)) { var t = UI.Text(text, 12.5, Brushes.White); t.Margin = new Thickness(0, 2, 0, 0); col.Children.Add(t); }
+            if (!string.IsNullOrEmpty(text)) { var t = UI.Text(text, 12.5, Ink.Text); t.Margin = new Thickness(0, 2, 0, 0); col.Children.Add(t); }
             if (!string.IsNullOrEmpty(source)) { var s = UI.Text(source, 10.5, AZ.Muted); s.Margin = new Thickness(0, 2, 0, 0); col.Children.Add(s); }
             if (buttons.Length > 0)
             {
@@ -72,14 +72,14 @@ namespace AZItqan
         { var b = new PillButton(label, primary, tint); b.Click += a; return b; }
         static void OpenUrl(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
 
-        static Border MoneyBox(Func<double> get, Action<double> set, Action changed, double width = 90)
+        internal static Border MoneyBox(Func<double> get, Action<double> set, Action changed, double width = 90)
         {
             TextBox tb; var box = UI.Field(out tb, get() == 0 ? "" : AR.Digits(Math.Round(get(), 2).ToString(System.Globalization.CultureInfo.InvariantCulture)), null, width, true);
             tb.TextAlignment = Lang.En ? TextAlignment.Left : TextAlignment.Right; tb.FlowDirection = FlowDirection.LeftToRight;
             tb.TextChanged += (s, e) => { set(UI.ParseNum(tb.Text)); if (changed != null) changed(); };
             return box;
         }
-        static TextBlock Muted(string s, double size = 11.5) { var t = UI.Text(s, size, AZ.Muted); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(3, 0, 3, 0); return t; }
+        internal static TextBlock Muted(string s, double size = 11.5) { var t = UI.Text(s, size, AZ.Muted); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(3, 0, 3, 0); return t; }
 
         // ---------- giving ----------
         static UIElement Giving(PageCtx c)
@@ -204,115 +204,6 @@ namespace AZItqan
         }
 
         // ---------- himma ----------
-        static UIElement Himma(PageCtx c)
-        {
-            var stack = new StackPanel();
-            // Hifz
-            var hv = new StackPanel();
-            hv.Children.Add(UI.Text("📖  " + L.tr("خطة حفظ القرآن"), 13, Brushes.White, true));
-            ((TextBlock)hv.Children[0]).FontFamily = AZ.Emoji;
-            var sentence = new WrapPanel { Margin = new Thickness(0, 8, 0, 6) };
-            sentence.Children.Add(Muted(L.tr("عاوز أحفظ")));
-            var goalDd = new Dropdown(Hifz.Goals.Select(g => Hifz.GoalTitle(g.Key)).ToList(), Hifz.Goals.FindIndex(g => g.Key == Hifz.Goal), 100);
-            goalDd.Selected += i => { Hifz.Goal = Hifz.Goals[i].Key; c.Rebuild(); };
-            var durDd = new Dropdown(Hifz.Months.Select(Hifz.MonthsTitle).ToList(), Array.IndexOf(Hifz.Months, Hifz.DurationMonths), 90);
-            durDd.Selected += i => { Hifz.DurationMonths = Hifz.Months[i]; c.Rebuild(); };
-            sentence.Children.Add(goalDd); sentence.Children.Add(Muted(L.tr("في"))); sentence.Children.Add(durDd);
-            hv.Children.Add(sentence);
-            if (Hifz.HasPlan)
-            {
-                var line = new WrapPanel();
-                line.Children.Add(Muted(L.tr("وردك كل يوم:"), 12)); var big = UI.Text(Hifz.LinesText(Hifz.LinesPerDay), 18, AZ.Lime, true); big.Margin = new Thickness(4, 0, 10, 0); line.Children.Add(big);
-                var logBtn = new PillButton(Hifz.DoneToday ? L.tr("حفظت النهارده ✓") : L.tr("حفظت وردي النهارده"), !Hifz.DoneToday); logBtn.Enabled = !Hifz.DoneToday; logBtn.Click += () => { Hifz.LogToday(); c.Rebuild(); };
-                line.Children.Add(logBtn); hv.Children.Add(line);
-                var bar = new LiveBar(AZ.AccentGradient); bar.Margin = new Thickness(0, 8, 0, 4); bar.Set(Hifz.Progress); hv.Children.Add(bar);
-                var f = Hifz.FinishDate;
-                hv.Children.Add(UI.Text(L.trf("حفظت %@ من %@ صفحة", AR.Num((int)Hifz.Memorized), AR.Num((int)Hifz.Total)) + (f.HasValue ? "  ·  " + L.trf("هتختم إن شاء الله في %@", AR.MonthYear(f.Value)) : ""), 10.5, AZ.Muted));
-            }
-            else hv.Children.Add(UI.Text(L.tr("اختار عاوز تحفظ إيه وفي قد إيه… والأداة تحسبلك وردك كل يوم"), 11, AZ.Muted));
-            var hc = UI.Card(hv, 14, new Thickness(14, 12, 14, 12)); hc.Margin = new Thickness(0, 0, 0, 8); stack.Children.Add(hc);
-
-            // Umrah
-            var uv = new StackPanel();
-            var uh = UI.Text("🕋  " + L.tr("حصّالة العمرة"), 13, Brushes.White, true); uh.FontFamily = AZ.Emoji; uv.Children.Add(uh);
-            var result = UI.Text("", 13, AZ.Gold, true); var small = UI.Text("", 10.5, AZ.Muted); var ubar = new LiveBar(AZ.Gold);
-            Action recalc = () =>
-            {
-                if (Umrah.Cost <= 0) { result.Text = L.tr("اكتب تكلفة العمرة تقريبًا… والأداة تحسبلك إمتى تطلع"); result.Foreground = AZ.Muted; small.Text = ""; ubar.Set(0); return; }
-                if (Umrah.Saved >= Umrah.Cost) { result.Text = L.tr("المبلغ اكتمل… جاهز للعمرة، تقبّل الله"); result.Foreground = AZ.Lime; }
-                else if (Umrah.Eta.HasValue) { result.Text = L.trf("هتطلع العمرة إن شاء الله في %@", AR.MonthYear(Umrah.Eta.Value)) + "  " + L.trf("(بعد %@ شهر)", AR.Num(Umrah.MonthsLeft.Value)); result.Foreground = AZ.Gold; }
-                else { result.Text = L.tr("اكتب هتحوّش كام كل شهر… ونقولك إمتى تطلع إن شاء الله"); result.Foreground = AZ.Muted; }
-                ubar.Set(Umrah.Progress);
-                small.Text = L.trf("معاك %@٪ من المبلغ · باقي %@ %@", AR.Num((int)(Umrah.Progress * 100)), AR.Money(Math.Max(0, Umrah.Cost - Umrah.Saved)), Zakat.Currency);
-            };
-            var us = new WrapPanel { Margin = new Thickness(0, 8, 0, 6) };
-            us.Children.Add(Muted(L.tr("العمرة هتكلّف"))); us.Children.Add(MoneyBox(() => Umrah.Cost, v => Umrah.Cost = v, recalc, 46));
-            us.Children.Add(Muted(L.tr("ومعايا"))); us.Children.Add(MoneyBox(() => Umrah.Saved, v => Umrah.Saved = v, recalc, 46));
-            us.Children.Add(Muted(L.tr("وهحوّش كل شهر"))); us.Children.Add(MoneyBox(() => Umrah.Monthly, v => Umrah.Monthly = v, recalc, 46));
-            uv.Children.Add(us); uv.Children.Add(result); ubar.Margin = new Thickness(0, 8, 0, 4); uv.Children.Add(ubar); uv.Children.Add(small);
-            var addBtn = new PillButton(L.tr("حوّشت مبلغ الشهر"), true, AZ.Gold); addBtn.HorizontalAlignment = HorizontalAlignment.Left; addBtn.Margin = new Thickness(0, 8, 0, 0);
-            addBtn.Click += () => { Umrah.Saved += Umrah.Monthly; c.Rebuild(); };
-            if (Umrah.Monthly > 0 && Umrah.Saved < Umrah.Cost) uv.Children.Add(addBtn);
-            recalc();
-            stack.Children.Add(UI.Card(uv, 14, new Thickness(14, 12, 14, 12), UI.Tint(AZ.Gold, 0.08), UI.Tint(AZ.Gold, 0.25)));
-            return stack;
-        }
-
         // ---------- report ----------
-        static UIElement Report(PageCtx c)
-        {
-            var stack = new StackPanel(); var e = c.Engine; var today = e.LocalNow.Date;
-            int back = ((int)today.DayOfWeek + 1) % 7;            // Sat=0 … Fri=6
-            var weekStart = today.AddDays(-back);
-            stack.Children.Add(UI.Text(L.tr("أسبوعك"), 13, AZ.Gold, true));
-            var grid = new Grid { Margin = new Thickness(0, 8, 0, 8) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-            for (int d = 0; d < 7; d++) grid.ColumnDefinitions.Add(new ColumnDefinition());
-            for (int r = 0; r < 6; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(r == 0 ? 24 : 26) });
-            string[] days = { "السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة" };
-            string[] en = { "Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri" };
-            for (int d = 0; d < 7; d++)
-            {
-                var date = weekStart.AddDays(d); bool isToday = date == today;
-                var t = UI.Text(Lang.En ? en[d] : L.tr(days[d]), 10.5, isToday ? AZ.Lime : AZ.Muted, isToday, TextWrapping.NoWrap); t.HorizontalAlignment = HorizontalAlignment.Center;
-                Grid.SetColumn(t, d + 1); grid.Children.Add(t);
-            }
-            for (int pi = 0; pi < 5; pi++)
-            {
-                var p = Prayers.Fard[pi];
-                var name = UI.Text(p.Arabic(), 11.5, Brushes.White, false, TextWrapping.NoWrap); name.VerticalAlignment = VerticalAlignment.Center; Grid.SetRow(name, pi + 1); grid.Children.Add(name);
-                for (int d = 0; d < 7; d++)
-                {
-                    var date = weekStart.AddDays(d); string st = date > today ? "" : PrayerLog.Status(date, p);
-                    var dot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                        Background = st == "prayed" ? AZ.Lime : st == "emergency" ? UI.Tint(AZ.Coral, 0.8) : AZ.Soft };
-                    Grid.SetRow(dot, pi + 1); Grid.SetColumn(dot, d + 1); grid.Children.Add(dot);
-                }
-            }
-            stack.Children.Add(UI.Card(grid, 14, new Thickness(12, 8, 12, 6)));
-            int streak = PrayerLog.Streak(e.LocalNow);
-            var sl = UI.Text(streak > 0 ? L.trf("%@ أيام متتالية ما فاتتكش صلاة — الحمد لله", AR.Num(streak)) : L.tr("ابدأ سلسلتك النهارده… خمس صلوات في وقتها"), 12, AZ.Lime, true); sl.Margin = new Thickness(4, 8, 4, 8);
-            stack.Children.Add(sl);
-
-            // month heatmap
-            stack.Children.Add(UI.Text(L.tr("الشهر"), 13, AZ.Gold, true));
-            var first = new DateTime(today.Year, today.Month, 1); int dim = DateTime.DaysInMonth(today.Year, today.Month);
-            int offset = ((int)first.DayOfWeek + 1) % 7;
-            var mg = new UniformGrid { Columns = 7, Margin = new Thickness(0, 8, 0, 6) };
-            for (int i = 0; i < offset; i++) mg.Children.Add(new Border { Height = 24 });
-            for (int d = 1; d <= dim; d++)
-            {
-                var date = new DateTime(today.Year, today.Month, d); int n = date > today ? -1 : PrayerLog.Prayed(date).Count;
-                var cell = new Border { Height = 24, CornerRadius = new CornerRadius(UI.R), Margin = new Thickness(2),
-                    Background = n < 0 ? AZ.Softer : n == 0 ? AZ.Soft : UI.Tint(AZ.Lime, 0.18 + 0.82 * n / 5.0),
-                    BorderBrush = date == today ? AZ.Lime : Brushes.Transparent, BorderThickness = new Thickness(1),
-                    Child = new TextBlock { Text = AR.Num(d), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = n >= 3 ? AZ.Navy : AZ.Muted, FontFamily = AZ.Ui } };
-                mg.Children.Add(cell);
-            }
-            stack.Children.Add(UI.Card(mg, 14, new Thickness(10, 6, 10, 6)));
-            var extra = UI.Text(L.trf("آخر ٣٠ يوم: الضحى %@ · القيام %@ · الصدقة %@", AR.Num(NaflInfo.Count(Nafl.Duha, 30)), AR.Num(NaflInfo.Count(Nafl.Qiyam, 30)), AR.Num(SadaqaLog.Count(30))), 11, AZ.Muted);
-            extra.Margin = new Thickness(4, 8, 4, 2); stack.Children.Add(extra);
-            return stack;
-        }
     }
 }

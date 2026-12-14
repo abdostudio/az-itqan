@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -58,7 +58,7 @@ namespace AZItqan
             icon.Margin = new Thickness(0, 0, 6, 0); icon.VerticalAlignment = VerticalAlignment.Center;
             var title = UI.Semi(MorningEvening.Title(kind), 12); title.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Children = { icon, title } });
-            var close = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = AZ.B(0xFFFFFF, 0.08), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right,
+            var close = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Ink.Wash(0.08), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "✕", FontSize = 10, Foreground = AZ.Muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             close.MouseLeftButtonUp += (s, e) => CloseReader();
             header.Children.Add(close);
@@ -107,10 +107,10 @@ namespace AZItqan
                 blessing.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
                 bar.Set((double)completed() / Math.Max(1, items.Count));
                 note.Text = d.Note ?? ""; note.Visibility = d.Note == null ? Visibility.Collapsed : Visibility.Visible;
-                text.Text = d.Text; text.Foreground = finished ? AZ.Muted : Brushes.White;
+                text.Text = d.Text; text.Foreground = finished ? AZ.Muted : Ink.Text;
                 countText.Text = d.Count == 1 ? (finished ? "✓ " + L.tr("تم") : L.tr("مرة واحدة")) : (finished ? "✓ " : "") + AR.Num(c) + " / " + AR.Num(d.Count);
                 countText.Foreground = finished ? AZ.Navy : AZ.Lime;
-                count.Background = finished ? (Brush)AZ.AccentGradient : AZ.B(AZ.LimeHex, 0.12);
+                count.Background = finished ? (Brush)AZ.AccentGradient : AZ.B(Ink.AccentHex, 0.12);
                 steps.Visibility = all ? Visibility.Collapsed : Visibility.Visible;
                 finish.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
             };
@@ -146,7 +146,7 @@ namespace AZItqan
 
         static Border FooterButton(string label)
         {
-            var t = UI.Text(label, 10.5, Brushes.White, false, TextWrapping.NoWrap); t.FontWeight = FontWeights.Medium;
+            var t = UI.Text(label, 10.5, Ink.Text, false, TextWrapping.NoWrap); t.FontWeight = FontWeights.Medium;
             return new Border { Child = t, Background = Brushes.Transparent, Cursor = Cursors.Hand, Padding = new Thickness(6, 3, 6, 3) };
         }
     }

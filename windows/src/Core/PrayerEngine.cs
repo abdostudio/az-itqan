@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Threading;
@@ -22,7 +22,7 @@ namespace AZItqan
         public event Action<Msg, bool> OnReminder;
         public event Action<List<FastingDay>> OnFasting;
         public event Action<DateTime, int> OnSleep;
-        public event Action OnHifz, OnUmrah, OnWird, OnSadaqa;
+        public event Action OnHifz, OnUmrah, OnWird, OnSadaqa, OnLastHour;
         public event Action<MorningEvening.Kind> OnAdhkar;
         public event Action<Nafl> OnNafl;
         public event Action<string, Msg> OnRahim;
@@ -136,6 +136,17 @@ namespace AZItqan
             }
         }
         public bool IsFriday { get { return LocalNow.DayOfWeek == DayOfWeek.Friday; } }
+        /// <summary>The Friday card's window: from Thursday's Asr until the Friday prayer.</summary>
+        public bool FridayWindow
+        {
+            get
+            {
+                var d = LocalNow.DayOfWeek;
+                if (d == DayOfWeek.Thursday && Today.ContainsKey(Prayer.Asr)) return Now >= Today[Prayer.Asr];
+                if (d == DayOfWeek.Friday && Today.ContainsKey(Prayer.Dhuhr)) return Now < Today[Prayer.Dhuhr];
+                return false;
+            }
+        }
         public List<FastingDay> FastingTomorrow { get { return Fasting.Reasons(LocalNow.AddDays(1), settings.HijriAdjust); } }
 
         // ---- events ----
@@ -220,6 +231,8 @@ namespace AZItqan
                 && Hifz.HasPlan && !Hifz.DoneToday && Mark("hifz")) { var h = OnHifz; if (h != null) h(); }
             if (IsFriday && Has(Prayer.Dhuhr) && Has(Prayer.Asr) && Now >= Today[Prayer.Dhuhr].AddHours(1) && Now < Today[Prayer.Asr]
                 && Umrah.Cost > 0 && Umrah.Saved < Umrah.Cost && Mark("umrah")) { var h = OnUmrah; if (h != null) h(); }
+            // Friday's last hour before Maghrib, when du'a is hoped to be answered
+            if (IsFriday && FridayStore.RemindLastHour && Today.ContainsKey(Prayer.Maghrib) && Now >= Today[Prayer.Maghrib].AddHours(-1) && Now < Today[Prayer.Maghrib].AddMinutes(-10) && Mark("ijaba")) { var h = OnLastHour; if (h != null) h(); }
 
             // Fasting reminder: the evening before, 20 minutes after Maghrib.
             if (settings.FastingReminders && Has(Prayer.Maghrib) && Has(Prayer.Isha) && Now >= Today[Prayer.Maghrib].AddMinutes(20) && Now < Today[Prayer.Isha].AddHours(3))

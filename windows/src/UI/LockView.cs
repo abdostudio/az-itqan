@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -25,7 +25,7 @@ namespace AZItqan
             model = m; this.primary = primary; sc = scale; this.end = end; this.adhanPlaying = adhanPlaying;
             WindowStyle = WindowStyle.None; AllowsTransparency = false; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; ShowActivated = primary;
             WindowStartupLocation = WindowStartupLocation.Manual; FlowDirection = Lang.Dir; FontFamily = AZ.Ui; Title = "AZ Itqan";
-            Background = AZ.Vertical(AZ.NightHex, AZ.NavyHex, 0x212C7C); UseLayoutRounding = true; Cursor = Cursors.Arrow; Foreground = Brushes.White;
+            Background = Ink.Window; UseLayoutRounding = true; Cursor = Cursors.Arrow; Foreground = Ink.Text;
             var root = new Grid { Opacity = 0 };
             root.Children.Add(Glows());
             root.Children.Add(mainPanel);
@@ -53,16 +53,17 @@ namespace AZItqan
         UIElement Glows()
         {
             var g = new Grid { IsHitTestVisible = false };
-            g.Children.Add(Radial(AZ.C(AZ.RoyalHex, 0.55), 620, 0.5));
-            g.Children.Add(Radial(AZ.C(AZ.LimeHex, 0.10), 360, 0.32));
+            var theme = IslandTheme.Current;
+            g.Children.Add(Radial(AZ.C(theme.Glow, Ink.Light ? 0.10 : 0.45), 620, 0.5));
+            g.Children.Add(Radial(AZ.C(Ink.AccentHex, 0.10), 360, 0.32));
             if (model.Prayer == Prayer.Fajr)
             {
                 // a darker night with the dawn rising from the bottom
-                g.Children.Add(new Rectangle { Fill = AZ.B(0x000000, 0.35) });
+                g.Children.Add(new Rectangle { Fill = AZ.B(0x000000, Ink.Light ? 0 : 0.35) });
                 var dawn = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
-                dawn.GradientStops.Add(new GradientStop(AZ.C(AZ.RoyalHex, 0), 0.55));
-                dawn.GradientStops.Add(new GradientStop(AZ.C(AZ.RoyalHex, 0.25), 0.8));
-                dawn.GradientStops.Add(new GradientStop(AZ.C(AZ.GoldHex, 0.22), 1));
+                dawn.GradientStops.Add(new GradientStop(AZ.C(theme.Glow, 0), 0.55));
+                dawn.GradientStops.Add(new GradientStop(AZ.C(theme.Glow, 0.22), 0.8));
+                dawn.GradientStops.Add(new GradientStop(AZ.C(Ink.GoldHex, 0.22), 1));
                 g.Children.Add(new Rectangle { Fill = dawn });
             }
             return g;
@@ -88,7 +89,7 @@ namespace AZItqan
                     HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = UI.Semi(L.tr("تجربة · مش هتتسجل"), 12, AZ.Navy) }));
             if (primary && adhanPlaying != null && adhanPlaying())
             {
-                mute = Capsule("🔇  " + L.tr("اسكت الأذان"), 12, Brushes.White, AZ.B(0xFFFFFF, 0.10), AZ.B(0xFFFFFF, 0.18), new Thickness(14, 7, 14, 8));
+                mute = Capsule("🔇  " + L.tr("اسكت الأذان"), 12, Ink.Text, Ink.Wash(0.10), Ink.Wash(0.18), new Thickness(14, 7, 14, 8));
                 ((TextBlock)mute.Child).FontFamily = AZ.Emoji;
                 mute.HorizontalAlignment = HorizontalAlignment.Right; mute.VerticalAlignment = VerticalAlignment.Top; mute.Margin = new Thickness(28);
                 mute.MouseLeftButtonUp += (s, e) => { AdhanPlayer.Stop(); mute.Visibility = Visibility.Collapsed; };
@@ -114,9 +115,9 @@ namespace AZItqan
         FrameworkElement Arch()
         {
             var grid = new Grid { Width = ArchW, Height = ArchH };
-            var fill = new LinearGradientBrush(AZ.C(0xFFFFFF, 0.06), AZ.C(0xFFFFFF, 0.015), 90);
+            var fill = new LinearGradientBrush(Ink.WashC(0.06), Ink.WashC(0.015), 90);
             var stroke = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-            stroke.GradientStops.Add(new GradientStop(AZ.C(AZ.LimeHex, 0.8), 0));
+            stroke.GradientStops.Add(new GradientStop(AZ.C(Ink.AccentHex, 0.8), 0));
             stroke.GradientStops.Add(new GradientStop(AZ.C(0x5968F3, 0.6), 0.5));
             stroke.GradientStops.Add(new GradientStop(AZ.C(AZ.RoyalHex, 0.25), 1));
             var mask = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
@@ -129,21 +130,21 @@ namespace AZItqan
             Action<UIElement, double> add = (el, top) => { var f = (FrameworkElement)el; f.Margin = new Thickness(f.Margin.Left, top, f.Margin.Right, f.Margin.Bottom); col.Children.Add(el); };
 
             var moon = new Grid { Width = 54, Height = 54, HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
-            moon.Children.Add(new Ellipse { Fill = AZ.B(AZ.LimeHex, 0.12) });
+            moon.Children.Add(new Ellipse { Fill = AZ.B(Ink.AccentHex, 0.12) });
             moon.Children.Add(new System.Windows.Shapes.Path { Fill = AZ.AccentGradient, Width = 22, Height = 22, Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Data = Geometry.Parse("M12,2 C6.5,2 2,6.5 2,12 C2,17.5 6.5,22 12,22 C16.5,22 20.3,19 21.6,15 C20.4,15.6 19,16 17.5,16 C12.3,16 8,11.7 8,6.5 C8,4.9 8.4,3.4 9.1,2.1 Z") });
             add(moon, 0);
             add(Center(model.Note ?? L.tr("حان الآن موعد صلاة"), 17, model.Note == null ? AZ.Muted : AZ.Gold, FontWeights.Medium), 10);
 
-            var name = Center(model.Prayer.Arabic(model.Friday), 86, new LinearGradientBrush(Colors.White, AZ.C(AZ.LimeHex), 90), FontWeights.Normal, AZ.Quran);
-            name.Effect = new DropShadowEffect { Color = AZ.C(AZ.LimeHex), ShadowDepth = 0, BlurRadius = 30, Opacity = 0.3 };
+            var name = Center(model.Prayer.Arabic(model.Friday), 86, new LinearGradientBrush(Colors.White, AZ.C(Ink.AccentHex), 90), FontWeights.Normal, AZ.Quran);
+            name.Effect = new DropShadowEffect { Color = AZ.C(Ink.AccentHex), ShadowDepth = 0, BlurRadius = 30, Opacity = 0.3 };
             name.LineHeight = 124; name.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             add(name, 0);
             add(Center(AR.Time(model.AdhanTime, model.TimeZone, true), 14, AZ.Muted, FontWeights.Medium), 4);
             add(Ornament(), 12);
             add(Center(model.Headline, 18, AZ.Lime, FontWeights.SemiBold), 12);
-            var message = Center(model.Message.Text, 28, Brushes.White, FontWeights.Normal, AZ.Quran);
+            var message = Center(model.Message.Text, 28, Ink.Text, FontWeights.Normal, AZ.Quran);
             message.MaxWidth = 520;
             add(message, 8);
             if (model.Message.Source != null) add(Center(model.Message.Source, 13, AZ.Muted, FontWeights.Normal), 6);
@@ -164,9 +165,9 @@ namespace AZItqan
         static UIElement Ornament()
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
-            row.Children.Add(new Rectangle { Width = 90, Height = 1, Fill = new LinearGradientBrush(AZ.C(AZ.GoldHex, 0), AZ.C(AZ.GoldHex, 0.7), 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new Rectangle { Width = 90, Height = 1, Fill = new LinearGradientBrush(AZ.C(Ink.GoldHex, 0), AZ.C(Ink.GoldHex, 0.7), 0), VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,6.4 L20,0 L20,0 L0,12 Z"), Width = 20, Height = 12, Fill = AZ.Gold, Margin = new Thickness(10, 0, 10, 0) });
-            row.Children.Add(new Rectangle { Width = 90, Height = 1, Fill = new LinearGradientBrush(AZ.C(AZ.GoldHex, 0.7), AZ.C(AZ.GoldHex, 0), 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new Rectangle { Width = 90, Height = 1, Fill = new LinearGradientBrush(AZ.C(Ink.GoldHex, 0.7), AZ.C(Ink.GoldHex, 0), 0), VerticalAlignment = VerticalAlignment.Center });
             return row;
         }
 
@@ -182,7 +183,7 @@ namespace AZItqan
             var source = UI.Text(tip.Source, 9.5, AZ.Muted); source.Margin = new Thickness(0, 2, 0, 0);
             var texts = UI.VStack(title, body, source); texts.Margin = new Thickness(10, 0, 0, 0); texts.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(texts, 1); grid.Children.Add(texts);
-            return new Border { Child = grid, Width = 340, Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(UI.R), Background = AZ.B(0xFFFFFF, 0.05),
+            return new Border { Child = grid, Width = 340, Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(UI.R), Background = Ink.Wash(0.05),
                 BorderBrush = AZ.B(0x3BC79A, 0.4), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center };
         }
 
@@ -208,7 +209,7 @@ namespace AZItqan
                 canvas.Children.Add(foot);
             }
             var mihrab = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,34 L0,15.3 Q0,1.7 13,0 Q26,1.7 26,15.3 L26,34"), Stroke = AZ.Gold, StrokeThickness = 1.6,
-                Effect = new DropShadowEffect { Color = AZ.C(AZ.GoldHex), ShadowDepth = 0, BlurRadius = 10, Opacity = 0.8 } };
+                Effect = new DropShadowEffect { Color = AZ.C(Ink.GoldHex), ShadowDepth = 0, BlurRadius = 10, Opacity = 0.8 } };
             Canvas.SetLeft(mihrab, mihrabX - 13); Canvas.SetTop(mihrab, h / 2 - 17); canvas.Children.Add(mihrab);
             return canvas;
         }
@@ -241,7 +242,7 @@ namespace AZItqan
             row.Children.Add(snoozeLink); row.Children.Add(snoozeDot);
             if (model.AllowEmergency)
                 row.Children.Add(new HoldButton(model.EmergencyHold > 2 ? L.trf("طوارئ حقيقية (اضغط %@ ثواني)", AR.Num((int)model.EmergencyHold)) : L.tr("طوارئ حقيقية (اضغط مطوّل)"),
-                    L.tr("استمر…"), model.EmergencyHold, false, AZ.B(0xFFB4A6), () => end(LockEnd.Emergency)));
+                    L.tr("استمر…"), model.EmergencyHold, false, AZ.B(Ink.Deepen(0xFFB4A6)), () => end(LockEnd.Emergency)));
             col.Children.Add(row);
 
             snoozeNote = Center("", 11, AZ.B(AZ.MutedHex, 0.6), FontWeights.Normal); snoozeNote.Margin = new Thickness(0, 12, 0, 0);
@@ -249,7 +250,7 @@ namespace AZItqan
 
             if (Buddy.Enabled)
             {
-                var pill = Capsule("👥  " + (Buddy.Name.Length == 0 ? L.tr("صلّي مع صاحبك") : L.trf("صلّي مع %@", Buddy.Name)), 12, Brushes.White,
+                var pill = Capsule("👥  " + (Buddy.Name.Length == 0 ? L.tr("صلّي مع صاحبك") : L.trf("صلّي مع %@", Buddy.Name)), 12, Ink.Text,
                     AZ.B(0x5968F3, 0.2), AZ.B(0x7FA8FF, 0.5), new Thickness(14, 5, 14, 6));
                 ((TextBlock)pill.Child).FontFamily = AZ.Emoji; pill.Margin = new Thickness(0, 14, 0, 0);
                 buddyHolder = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -279,7 +280,7 @@ namespace AZItqan
             var line = UI.Text(model.Palestine.Text, 12, AZ.Muted, false, TextWrapping.NoWrap); line.Margin = new Thickness(0, 2, 0, 0); line.MaxWidth = 520;
             var texts = UI.VStack(title, line); texts.Margin = new Thickness(10, 0, 0, 0);
             var card = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { flag, texts } }, Padding = new Thickness(14, 8, 14, 9), CornerRadius = new CornerRadius(UI.R),
-                Background = AZ.B(0xFFFFFF, 0.06), BorderBrush = AZ.B(0xFFFFFF, 0.10), BorderThickness = new Thickness(0.6), HorizontalAlignment = HorizontalAlignment.Center };
+                Background = Ink.Wash(0.06), BorderBrush = Ink.Wash(0.10), BorderThickness = new Thickness(0.6), HorizontalAlignment = HorizontalAlignment.Center };
             Grid.SetColumn(card, 1); grid.Children.Add(card);
             return grid;
         }
@@ -287,8 +288,8 @@ namespace AZItqan
         // ---------------------------------------------------------------- sheets (snooze / proof)
         void ShowSheet(StackPanel content)
         {
-            var card = new Border { Child = content, Width = 600, Padding = new Thickness(34), CornerRadius = new CornerRadius(UI.R), Background = AZ.B(AZ.NightHex, 0.92),
-                BorderBrush = AZ.B(0xFFFFFF, 0.12), BorderThickness = new Thickness(0.8) };
+            var card = new Border { Child = content, Width = 600, Padding = new Thickness(34), CornerRadius = new CornerRadius(UI.R), Background = Ink.Light ? AZ.B(0xFFFFFF, 0.97) : AZ.B(IslandTheme.Current.Id == "az" ? AZ.NightHex : IslandTheme.Current.Mid, 0.94),
+                BorderBrush = Ink.Wash(0.12), BorderThickness = new Thickness(0.8) };
             var fit = new Viewbox { Child = card, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(16) };
             var zoom = new ScaleTransform(1, 1); fit.RenderTransform = zoom; fit.RenderTransformOrigin = new Point(0.5, 0.5);
             sheetHost.Children.Clear();
@@ -316,15 +317,15 @@ namespace AZItqan
             model.Stage = LockStage.Snooze;
             var col = new StackPanel();
             col.Children.Add(Spaced("⏳", 26, AZ.Lime, 0, null, AZ.Emoji));
-            col.Children.Add(Spaced(L.tr("مفيش حاجة أهم من الصلاة دلوقتي"), 22, Brushes.White, 14, FontWeights.Bold));
+            col.Children.Add(Spaced(L.tr("مفيش حاجة أهم من الصلاة دلوقتي"), 22, Ink.Text, 14, FontWeights.Bold));
             col.Children.Add(Spaced(model.SnoozeLine.Text, 15, AZ.Muted, 16));
             if (model.SnoozeLine.Source != null) col.Children.Add(Spaced(model.SnoozeLine.Source, 15, AZ.Muted, 4));
-            col.Children.Add(Spaced(model.SnoozeHadith.Text, 22, AZ.B(0xFFFFFF, 0.92), 20, null, AZ.Quran));
+            col.Children.Add(Spaced(model.SnoozeHadith.Text, 22, Ink.Wash(0.92), 20, null, AZ.Quran));
             if (model.SnoozeHadith.Source != null) col.Children.Add(Spaced(model.SnoozeHadith.Source, 11, AZ.Muted, 2));
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 0) };
             var go = Capsule(L.tr("هقوم أصلّي"), 15, AZ.Navy, AZ.AccentGradient, null, new Thickness(24, 10, 24, 12));
             go.MouseLeftButtonUp += (s, e) => Back(); row.Children.Add(go);
-            snoozeGo = Capsule("", 13, AZ.Muted, AZ.B(0xFFFFFF, 0.06), AZ.B(0xFFFFFF, 0.14), new Thickness(18, 9, 18, 10));
+            snoozeGo = Capsule("", 13, AZ.Muted, Ink.Wash(0.06), Ink.Wash(0.14), new Thickness(18, 9, 18, 10));
             snoozeGo.Margin = new Thickness(12, 0, 0, 0); snoozeGoText = (TextBlock)snoozeGo.Child;
             snoozeGo.MouseLeftButtonUp += (s, e) => { if (DateTime.UtcNow >= model.SnoozeUnlockAt) end(LockEnd.Snoozed); };
             row.Children.Add(snoozeGo);
@@ -341,7 +342,7 @@ namespace AZItqan
             model.Stage = LockStage.Proof;
 
             var col = new StackPanel();
-            col.Children.Add(Spaced(L.trf("الحمد لله… صلّيت %@", model.Prayer.Arabic(model.Friday)), 36, Brushes.White, 0, null, AZ.Quran));
+            col.Children.Add(Spaced(L.trf("الحمد لله… صلّيت %@", model.Prayer.Arabic(model.Friday)), 36, Ink.Text, 0, null, AZ.Quran));
             col.Children.Add(Spaced(model.ProofDua.Text, 22, AZ.Gold, 12, null, AZ.Quran));
             if (model.ProofDua.Source != null) col.Children.Add(Spaced(model.ProofDua.Source, 11, AZ.Muted, 3));
             col.Children.Add(ReflectCard());
@@ -353,7 +354,7 @@ namespace AZItqan
             foreach (var p in Prayers.Fard)
             {
                 var d = new StackPanel { Margin = new Thickness(6, 0, 6, 0) };
-                d.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = model.TodayDone.Contains(p) ? AZ.Lime : AZ.B(0xFFFFFF, 0.12),
+                d.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = model.TodayDone.Contains(p) ? AZ.Lime : Ink.Wash(0.12),
                     Stroke = p == model.Prayer ? AZ.Lime : Brushes.Transparent, StrokeThickness = 1.2, HorizontalAlignment = HorizontalAlignment.Center });
                 d.Children.Add(Spaced(p.Arabic(), 10.5, AZ.Muted, 4));
                 dots.Children.Add(d);
@@ -381,13 +382,13 @@ namespace AZItqan
                 foreach (var surah in AZItqan.Content.SurahChips)
                 {
                     string name = surah;
-                    var chip = Capsule(AZItqan.Content.SurahDisplay(name), 11.5, Brushes.White, AZ.B(0xFFFFFF, 0.07), null, new Thickness(10, 4, 10, 5));
+                    var chip = Capsule(AZItqan.Content.SurahDisplay(name), 11.5, Ink.Text, Ink.Wash(0.07), null, new Thickness(10, 4, 10, 5));
                     chip.Margin = new Thickness(0, 0, 6, 6);
                     chip.MouseLeftButtonUp += (s, e) =>
                     {
                         if (!model.ReflectSurahs.Remove(name)) model.ReflectSurahs.Add(name);
                         bool on = model.ReflectSurahs.Contains(name);
-                        chip.Background = on ? AZ.AccentGradient : AZ.B(0xFFFFFF, 0.07); ((TextBlock)chip.Child).Foreground = on ? AZ.Navy : Brushes.White;
+                        chip.Background = on ? AZ.AccentGradient : Ink.Wash(0.07); ((TextBlock)chip.Child).Foreground = on ? AZ.Navy : Ink.Text;
                     };
                     chips.Children.Add(chip);
                 }
@@ -399,7 +400,7 @@ namespace AZItqan
             var input = new Grid(); input.Children.Add(field); placeholder.Margin = new Thickness(12, 9, 12, 0); input.Children.Add(placeholder);
             box.Children.Add(input);
             return new Border { Child = box, Margin = new Thickness(0, 16, 0, 0), Padding = new Thickness(14), CornerRadius = new CornerRadius(UI.R),
-                Background = AZ.B(0xFFFFFF, 0.05), BorderBrush = AZ.Line, BorderThickness = new Thickness(0.6) };
+                Background = Ink.Wash(0.05), BorderBrush = AZ.Line, BorderThickness = new Thickness(0.6) };
         }
 
         // ---------------------------------------------------------------- per-second refresh
@@ -414,7 +415,8 @@ namespace AZItqan
             ring.InvalidateVisual();
             if (!primary) return;
             doneText.Text = wait > 0 ? L.trf("صلّيت (متاح بعد %@)", AR.Clock(wait)) : L.tr("صلّيت، الحمد لله");
-            doneBtn.Background = wait > 0 ? AZ.B(0xFFFFFF, 0.3) : AZ.AccentGradient;
+            doneText.Foreground = wait > 0 && Ink.Light ? Ink.Text : AZ.Navy;
+            doneBtn.Background = wait > 0 ? Ink.Wash(0.3) : AZ.AccentGradient;
             bool canSnooze = model.CanSnooze(now);
             snoozeLink.Visibility = canSnooze ? Visibility.Visible : Visibility.Collapsed;
             snoozeDot.Visibility = canSnooze && model.AllowEmergency ? Visibility.Visible : Visibility.Collapsed;

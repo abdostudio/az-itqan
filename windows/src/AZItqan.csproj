@@ -9,9 +9,9 @@
     <Nullable>disable</Nullable>
     <AssemblyName>AZ Itqan</AssemblyName>
     <RootNamespace>AZItqan</RootNamespace>
-    <Version>1.6.0</Version>
-    <AssemblyVersion>1.6.0.0</AssemblyVersion>
-    <FileVersion>1.6.0.0</FileVersion>
+    <Version>1.7.0</Version>
+    <AssemblyVersion>1.7.0.0</AssemblyVersion>
+    <FileVersion>1.7.0.0</FileVersion>
     <Product>AZ Itqan</Product>
     <Company>AZ Creative</Company>
     <ApplicationIcon>Resources\icon.ico</ApplicationIcon>
@@ -26,11 +26,13 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="QRCoder" Version="1.4.3" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Device" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\content.json" LogicalName="content.json" />
+    <EmbeddedResource Include="Resources\hadith.json" LogicalName="hadith.json" />
     <EmbeddedResource Include="Resources\cities.json" LogicalName="cities.json" />
     <EmbeddedResource Include="Resources\strings.en.json" LogicalName="strings.en.json" WithCulture="false" />
     <EmbeddedResource Include="Resources\strings.sa.json" LogicalName="strings.sa.json" WithCulture="false" />

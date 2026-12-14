@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -20,6 +21,15 @@ namespace AZItqan
             island.Show();
             engine.Start();
 
+            // quick self-check of the city helpers, written next to the pictures
+            var self = new System.Text.StringBuilder();
+            var guess = CityDetect.FromTimeZone();
+            self.AppendLine("time zone " + TimeZoneInfo.Local.Id + " -> " + (guess == null ? "none" : guess.NameEn + " (" + guess.CountryEn + ")"));
+            foreach (var q in new[] { "القاهره", "اسكندريه", "الاسكندرية", "mansoura", "jed", "الرياض", "london", "مصر" })
+                self.AppendLine("search '" + q + "': " + string.Join(", ", Cities.Search(q).Take(4).Select(c => c.NameEn)));
+            double km; var near = CityDetect.Nearest(31.2, 29.9, out km); self.AppendLine("nearest to 31.2,29.9: " + near.NameEn + " " + Math.Round(km) + " km");
+            File.WriteAllText(Path.Combine(folder, "selftest.txt"), self.ToString());
+
             var steps = new Queue<KeyValuePair<string, Action>>();
             Action<string, Action> add = (name, act) => steps.Enqueue(new KeyValuePair<string, Action>(name, act));
             add("0-idle", () => { });
@@ -30,6 +40,12 @@ namespace AZItqan
             add("3-alert", () => { island.DismissAlert(); island.ShowAlert(new Alert { Kind = "info", Icon = "🔔", Title = "قرّب ميعاد العصر", Text = "الأذان بعد ١٠ د — احفظ شغلك", Seconds = 30 }.Add("ابعت لصاحبك", () => { }, true)); });
             add("3-alert2", () => { island.DismissAlert(); island.ShowAlert(new Alert { Kind = "info", Icon = "🌙", Title = "تذكير بالصيام", Text = "بكرة الاثنين إن شاء الله — نوِيت؟", Seconds = 30 }.Add("نويت", () => { }, true).Add("مش المرة دي", () => { })); });
 
+            // 1.7 pieces: Friday card (shown on any day for the picture), hadith reader
+            add("0-friday", () => { FridayStore.Preview = true; island.OpenAtTab(0); });
+            add("0-hadith", () => { FridayStore.Preview = false; island.OpenHadith(true); });
+            add("0-hadith-back", () => { island.OpenHadith(false); });
+            add("0-himma", () => island.OpenAtTab(3));
+            add("0-report", () => island.OpenAtTab(4));
             // the prayer screen at several screen sizes (logical pixels), drawn off-screen
             LockWindow shot = null;
             var sizes = new[] { new Size(1920, 1080), new Size(1536, 864), new Size(1366, 768), new Size(1280, 720), new Size(1080, 1920) };
@@ -41,6 +57,26 @@ namespace AZItqan
             add("5-lock-fajr", () => shot = LockShot(new Size(1920, 1080), Prayer.Fajr));
             add("6-lock-proof", () => { shot = LockShot(new Size(1366, 768), Prayer.Asr); shot.OpenProof(); });
 
+            // the app's own windows, shown far off-screen and rendered from there
+            Window win = null;
+            var settings = new SettingsWindow(engine, () => { }, why => { });
+            var journal = new JournalWindow(); var guide = new GuideWindow(); var ramadan = new RamadanWindow();
+            Action<Window, Action> showOff = (w, show) => { w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -30000; w.Top = 0; win = w; show(); };
+            foreach (var pp in new[] { new[] { 0, 0 }, new[] { 0, 1 }, new[] { 1, 0 }, new[] { 1, 1 }, new[] { 2, 0 }, new[] { 2, 1 }, new[] { 3, 1 }, new[] { 3, 2 }, new[] { 5, 2 } })
+            { int pg = pp[0], pt = pp[1]; add("7-settings" + pg + "-" + pt, () => showOff(settings, () => settings.ShowTab(pg, pt))); }
+            add("7-journal", () => showOff(journal, journal.ShowIt));
+            add("7-guide", () => showOff(guide, guide.ShowIt));
+            add("7-ramadan", () => showOff(ramadan, ramadan.ShowIt));
+
+            // other island colours: the open island, the prayer screen and a window
+            foreach (var themeId in new[] { "light", "royal", "lime" })
+            {
+                var id = themeId;
+                add("8-" + id + "-island", () => { IslandTheme.Override = IslandTheme.Presets.First(p => p.Id == id); island.OpenAtTab(0); });
+                add("8-" + id + "-lock", () => { IslandTheme.Override = IslandTheme.Presets.First(p => p.Id == id); shot = LockShot(new Size(1366, 768), Prayer.Asr); });
+                add("8-" + id + "-win", () => { IslandTheme.Override = IslandTheme.Presets.First(p => p.Id == id); showOff(settings, () => settings.ShowTab(1)); });
+            }
+            add("9-reset", () => { IslandTheme.Override = null; island.OpenAtTab(0); });
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2200) };
             string pending = null;
             Action next = () =>
@@ -53,9 +89,11 @@ namespace AZItqan
             {
                 try
                 {
-                    bool isLock = pending.Contains("lock");
-                    Save(isLock ? (Window)shot : island, Path.Combine(folder, pending + ".png"), isLock ? 0.6 : 1.5, isLock ? shot.Background : AZ.B(0x8A8F98));
+                    bool isLock = pending.Contains("lock"), isWin = pending.StartsWith("7-") || pending.EndsWith("-win");
+                    Window target = isWin ? win : isLock ? (Window)shot : island;
+                    Save(target, Path.Combine(folder, pending + ".png"), isLock ? 0.6 : isWin ? 1.0 : 1.5, isLock || isWin ? target.Background : AZ.B(0x8A8F98));
                     if (isLock) shot.ForceClose();
+                    if (isWin) target.Hide();
                 }
                 catch (Exception ex) { File.AppendAllText(Path.Combine(folder, "errors.txt"), pending + ": " + ex + Environment.NewLine); }
                 next();

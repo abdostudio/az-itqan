@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,10 +19,19 @@ namespace AZItqan
         public static SolidColorBrush B(uint hex, double alpha = 1) { var b = new SolidColorBrush(C(hex, alpha)); b.Freeze(); return b; }
 
         public const uint NightHex = 0x050B24, NavyHex = 0x061230, InkHex = 0x0D1A45, IndigoHex = 0x24308A, RoyalHex = 0x004ACC, LimeHex = 0xD4FF24, GoldHex = 0xE9C46A, MutedHex = 0xA9B5D6, CoralHex = 0xFF8A7A;
-        public static readonly Brush Night = B(NightHex), Navy = B(NavyHex), Ink = B(InkHex), Indigo = B(IndigoHex), Royal = B(RoyalHex),
-            Lime = B(LimeHex), Gold = B(GoldHex), Muted = B(MutedHex), Coral = B(CoralHex), White = Brushes.White, Black = Brushes.Black,
-            Line = B(0xFFFFFF, 0.10), Soft = B(0xFFFFFF, 0.07), Softer = B(0xFFFFFF, 0.04), Green = B(0x4ADE80), Blue = B(0x7FA8FF);
-
+        // fixed brand colours
+        public static readonly Brush Night = B(NightHex), InkBrush = B(InkHex), Indigo = B(IndigoHex), Royal = B(RoyalHex), Coral = B(CoralHex), Black = Brushes.Black, Green = B(0x4ADE80);
+        // the same colours that never change with the theme (the closed island is always black)
+        public static readonly Brush LimeF = B(LimeHex), GoldF = B(GoldHex), MutedF = B(MutedHex), NavyF = B(NavyHex), WhiteF = Brushes.White;
+        // themed: these follow the island colour chosen in Settings (dark themes = the AZ values)
+        public static Brush Lime { get { return Ink.Accent; } }
+        public static Brush Navy { get { return Ink.OnAccent; } }
+        public static Brush Gold { get { return Ink.Gold; } }
+        public static Brush Muted { get { return Ink.Muted; } }
+        public static Brush Blue { get { return Ink.Sky; } }
+        public static Brush Line { get { return Ink.Line; } }
+        public static Brush Soft { get { return Ink.Wash(0.07); } }
+        public static Brush Softer { get { return Ink.Wash(0.04); } }
         public static readonly FontFamily Ui = new FontFamily("Segoe UI, Tahoma, Arial");
         public static readonly FontFamily Emoji = new FontFamily("Segoe UI, Segoe UI Emoji, Segoe UI Symbol");
         static FontFamily quran;
@@ -47,15 +56,9 @@ namespace AZItqan
             for (int i = 0; i < stops.Length; i++) g.GradientStops.Add(new GradientStop(C(stops[i]), i / (double)Math.Max(1, stops.Length - 1)));
             g.Freeze(); return g;
         }
-        public static LinearGradientBrush DeepGradient { get { return Vertical(NightHex, NavyHex, 0x1B2570); } }
-        public static LinearGradientBrush AccentGradient
-        {
-            get { var g = new LinearGradientBrush(C(LimeHex), C(0x9CF06B), 0); g.Freeze(); return g; }
-        }
-        public static LinearGradientBrush CardGradient
-        {
-            get { var g = new LinearGradientBrush(C(0xFFFFFF, 0.09), C(0xFFFFFF, 0.03), 45); g.Freeze(); return g; }
-        }
+        public static LinearGradientBrush DeepGradient { get { return Ink.Window; } }
+        public static LinearGradientBrush AccentGradient { get { return Ink.AccentGradient; } }
+        public static LinearGradientBrush CardGradient { get { return Ink.Card; } }
         /// <summary>Lime → gold → coral as the fuel empties.</summary>
         public static Brush FuelBrush(double fuel) { return fuel > 0.5 ? Lime : fuel > 0.2 ? Gold : Coral; }
     }
@@ -65,7 +68,7 @@ namespace AZItqan
     {
         public static TextBlock Text(string s, double size = 13, Brush fg = null, bool bold = false, TextWrapping wrap = TextWrapping.Wrap, FontFamily font = null)
         {
-            return new TextBlock { Text = s, FontSize = size, Foreground = fg ?? Brushes.White, FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
+            return new TextBlock { Text = s, FontSize = size, Foreground = fg ?? Ink.Text, FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
                 TextWrapping = wrap, FontFamily = font ?? AZ.Ui, TextTrimming = wrap == TextWrapping.NoWrap ? TextTrimming.CharacterEllipsis : TextTrimming.None };
         }
         public static TextBlock Semi(string s, double size = 13, Brush fg = null)
@@ -147,7 +150,7 @@ namespace AZItqan
         {
             var tb = new TextBox
             {
-                Text = text ?? "", Background = Brushes.Transparent, Foreground = Brushes.White, CaretBrush = AZ.Lime, BorderThickness = new Thickness(0),
+                Text = text ?? "", Background = Brushes.Transparent, Foreground = Ink.Text, CaretBrush = AZ.Lime, BorderThickness = new Thickness(0),
                 FontSize = 13, FontFamily = AZ.Ui, FlowDirection = Lang.Dir, VerticalContentAlignment = VerticalAlignment.Center, SelectionBrush = AZ.Lime,
                 Padding = new Thickness(0), MinWidth = 40
             };
@@ -255,7 +258,7 @@ namespace AZItqan
     /// <summary>Dark drop-down (a pill that opens a popup list).</summary>
     public class Dropdown : Border
     {
-        readonly TextBlock label = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, FontFamily = AZ.Ui, TextTrimming = TextTrimming.CharacterEllipsis };
+        readonly TextBlock label = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ink.Text, FontFamily = AZ.Ui, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly System.Windows.Controls.Primitives.Popup popup = new System.Windows.Controls.Primitives.Popup { StaysOpen = false, AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         public event Action<int> Selected;
         /// <summary>How many drop-downs are open right now (the island stays open while one is).</summary>
@@ -263,7 +266,7 @@ namespace AZItqan
         public Dropdown(IList<string> items, int selected, double minWidth = 90)
         {
             Cursor = Cursors.Hand; Padding = new Thickness(10, 5, 10, 5); CornerRadius = new CornerRadius(UI.R); MinWidth = minWidth;
-            Background = AZ.B(0xFFFFFF, 0.10); BorderBrush = AZ.Line; BorderThickness = new Thickness(0.8); Margin = new Thickness(2, 0, 2, 0);
+            Background = Ink.Wash(0.10); BorderBrush = AZ.Line; BorderThickness = new Thickness(0.8); Margin = new Thickness(2, 0, 2, 0);
             var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.Children.Add(label);
             var arrow = UI.Text("▾", 10, AZ.Muted); arrow.Margin = new Thickness(8, 1, 0, 0); Grid.SetColumn(arrow, 1); g.Children.Add(arrow);
@@ -280,14 +283,14 @@ namespace AZItqan
             for (int i = 0; i < items.Count; i++)
             {
                 int idx = i;
-                var t = UI.Text(items[i], 12.5, Brushes.White);
+                var t = UI.Text(items[i], 12.5, Ink.Text);
                 var it = new Border { Child = t, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(UI.R), Cursor = Cursors.Hand, Background = Brushes.Transparent };
-                it.MouseEnter += (s, e) => it.Background = AZ.B(0xFFFFFF, 0.12); it.MouseLeave += (s, e) => it.Background = Brushes.Transparent;
+                it.MouseEnter += (s, e) => it.Background = Ink.Wash(0.12); it.MouseLeave += (s, e) => it.Background = Brushes.Transparent;
                 it.MouseLeftButtonUp += (s, e) => { popup.IsOpen = false; label.Text = items[idx]; var c = Selected; if (c != null) c(idx); e.Handled = true; };
                 list.Children.Add(it);
             }
             var sv = UI.Scroll(list); sv.MaxHeight = 260;
-            popup.Child = new Border { Child = sv, Background = AZ.B(0x0D1A45), BorderBrush = AZ.B(0xFFFFFF, 0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(4), Margin = new Thickness(6), FlowDirection = Lang.Dir,
+            popup.Child = new Border { Child = sv, Background = Ink.Popup, BorderBrush = Ink.Wash(0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(4), Margin = new Thickness(6), FlowDirection = Lang.Dir,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, Opacity = 0.5, ShadowDepth = 3 } };
         }
     }
@@ -307,7 +310,7 @@ namespace AZItqan
         public bool Value { get { return on; } set { on = value; Apply(true); } }
         void Apply(bool anim)
         {
-            Background = on ? AZ.Lime : AZ.B(0xFFFFFF, 0.2); knob.Background = on ? AZ.Navy : Brushes.White;
+            Background = on ? AZ.Lime : Ink.Wash(0.2); knob.Background = on ? AZ.Navy : Brushes.White;
             var m = new Thickness(on ? 20 : 2, 2, 2, 2);
             if (anim) knob.BeginAnimation(FrameworkElement.MarginProperty, new ThicknessAnimation(m, TimeSpan.FromMilliseconds(140)));
             else knob.Margin = m;

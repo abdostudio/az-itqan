@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -28,7 +28,20 @@ namespace AZItqan
         public static HashSet<Prayer> Prayed(DateTime localDate)
         {
             var d = kv.Dict(Stores.DayKey(localDate));
+            return new HashSet<Prayer>(d.Where(x => Json.S(x.Value) == "prayed" || Json.S(x.Value) == "late").Select(x => Prayers.FromKey(x.Key)));
+        }
+        /// <summary>Prayers confirmed in their time ("late" ones are left out).</summary>
+        public static HashSet<Prayer> OnTime(DateTime localDate)
+        {
+            var d = kv.Dict(Stores.DayKey(localDate));
             return new HashSet<Prayer>(d.Where(x => Json.S(x.Value) == "prayed").Select(x => Prayers.FromKey(x.Key)));
+        }
+        /// <summary>Explicit edit from the report: "prayed", "late", or "" to clear.</summary>
+        public static void Set(DateTime localDate, Prayer p, string status)
+        {
+            string day = Stores.DayKey(localDate); var d = kv.Dict(day);
+            if (string.IsNullOrEmpty(status)) d.Remove(p.Key()); else d[p.Key()] = status;
+            kv.Set(day, d);
         }
         /// <summary>"prayed", "emergency" or "" for a day/prayer.</summary>
         public static string Status(DateTime localDate, Prayer p)
@@ -191,7 +204,22 @@ namespace AZItqan
         public static double PagesPerDay { get { double left = Math.Max(0, Total - Memorized); return Math.Max(0.2, left / Math.Max(1, DurationMonths * 30)); } }
         public static int LinesPerDay { get { return (int)Math.Ceiling(PagesPerDay * 15); } }
         public static bool DoneToday { get { return LastDay == Stores.DayKey(DateTime.Now); } }
-        public static void LogToday() { if (DoneToday) return; Memorized = Math.Min(Total, Memorized + PagesPerDay); LastDay = Stores.DayKey(DateTime.Now); }
+        public static void LogToday()
+        {
+            if (DoneToday) return;
+            kv.SetQuiet("hifz.before", Memorized);
+            Memorized = Math.Min(Total, Memorized + PagesPerDay); LastDay = Stores.DayKey(DateTime.Now);
+        }
+        /// <summary>Takes back today's «حفظت».</summary>
+        public static void UndoToday()
+        {
+            if (!DoneToday) return;
+            // without a saved figure (marked by an older build) subtract today's portion
+            double back = kv.Has("hifz.before") ? kv.Dbl("hifz.before") : Math.Max(0, Memorized - PagesPerDay);
+            kv.Remove("hifz.before"); Memorized = back; LastDay = "";
+        }
+        /// <summary>Start over: no plan and nothing memorised.</summary>
+        public static void Reset() { Goal = ""; DurationMonths = 12; Memorized = 0; LastDay = ""; kv.Remove("hifz.before"); }
         public static DateTime? FinishDate
         {
             get { if (!HasPlan || Memorized >= Total) return null; return DateTime.Now.AddDays(Math.Ceiling((Total - Memorized) / PagesPerDay)); }
@@ -214,6 +242,7 @@ namespace AZItqan
         public static double Progress { get { return Cost > 0 ? Math.Min(1, Saved / Cost) : 0; } }
         public static int? MonthsLeft { get { if (Cost <= 0 || Monthly <= 0) return null; return (int)Math.Ceiling(Math.Max(0, Cost - Saved) / Monthly); } }
         public static DateTime? Eta { get { var m = MonthsLeft; return m.HasValue ? DateTime.Now.AddMonths(m.Value) : (DateTime?)null; } }
+        public static void Reset() { Cost = 0; Saved = 0; Monthly = 0; }
     }
 
     public class Relative
@@ -292,12 +321,37 @@ namespace AZItqan
         public static void MarkRead(int pages)
         {
             if (DoneToday) return;
+            // remembered so a mistaken tap can be taken back exactly
+            kv.SetQuiet("wird.undo", Page + "," + kv.Int("wird.streak") + "," + Khatmas); kv.SetQuiet("wird.undoDay", kv.Str("wird.lastDay"));
             int next = RangeTo(pages) + 1;
             if (next > TotalPages) { next = 1; kv.SetQuiet("wird.khatmas", Khatmas + 1); }
             kv.SetQuiet("wird.page", next);
             kv.SetQuiet("wird.streak", kv.Int("wird.streak") + 1);
             kv.Set("wird.lastDay", Stores.DayKey(DateTime.Now));
         }
+        /// <summary>Takes back today's «قرأت»: the bookmark, streak and khatma count return to what they were.</summary>
+        public static void UndoToday(int pages)
+        {
+            if (!DoneToday) return;
+            var old = kv.Str("wird.undo").Split(',');
+            int p, s, k;
+            if (old.Length == 3 && int.TryParse(old[0], out p) && int.TryParse(old[1], out s) && int.TryParse(old[2], out k))
+            {
+                kv.SetQuiet("wird.page", p); kv.SetQuiet("wird.streak", s); kv.SetQuiet("wird.khatmas", k);
+                string day = kv.Str("wird.undoDay"); if (day.Length == 0) kv.Remove("wird.lastDay"); else kv.SetQuiet("wird.lastDay", day);
+            }
+            else
+            {
+                // marked before the undo note existed: step back one portion
+                int back = Page - Math.Max(1, pages);
+                kv.SetQuiet("wird.page", back >= 1 ? back : Math.Max(1, TotalPages + back));
+                kv.SetQuiet("wird.streak", Math.Max(0, kv.Int("wird.streak") - 1)); kv.Remove("wird.lastDay");
+            }
+            kv.Remove("wird.undo"); kv.Set("wird.undoDay", "");
+        }
+        /// <summary>Start over: first page, no streak, no khatmas.</summary>
+        public static void Reset() { foreach (var key in new[] { "wird.page", "wird.streak", "wird.khatmas", "wird.lastDay", "wird.undo", "wird.undoDay" }) kv.Remove(key); }
+
         public static readonly List<Msg> Motivation = new List<Msg> {
             new Msg(L.tr("خيركم من تعلّم القرآن وعلّمه"), L.tr("رواه البخاري")),
             new Msg(L.tr("اقرؤوا القرآن فإنه يأتي يوم القيامة شفيعًا لأصحابه"), L.tr("رواه مسلم")),

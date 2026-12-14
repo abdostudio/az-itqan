@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -41,17 +41,20 @@ namespace AZItqan
     {
         // Sizes of the Mac island on a screen without a camera notch (Notch.swift: NotchModel).
         const double MaxS = 18;              // widest concave shoulder (open)
-        const double IdleH = 26, OpenW = 520, OpenH = IdleH + 414, AlertW = 460, PeekW = 360;
+        const double IdleH = 26, OpenW = 520, OpenH = IdleH + 740, AlertW = 460, PeekW = 360;
         enum Mode { Idle, Open, Alert }
         // the open panel shrinks on short or zoomed screens, and is only as tall as the current page
-        double openK = 1, openBaseH = OpenH;
+        double openK = 1, openBaseH = OpenH, bannerH;
+        bool hadithOpen;
         Grid openGrid;
+        /// <summary>The tallest the open island may be on this screen, in its own (unscaled) units.</summary>
+        double ScreenCap() { var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; return (b.Height / Native.ScaleFor(b) - 70) / Math.Max(0.5, openK); }
         static double OpenScale()
         {
             var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             double sc = Native.ScaleFor(b), h = b.Height / sc, w = b.Width / sc;
             // never taller or wider than the screen itself, however small it is
-            double fits = Math.Min((h - 60) / OpenH, (w - 2 * MaxS - 20) / OpenW);
+            double fits = Math.Min((h - 60) / 430, (w - 2 * MaxS - 20) / OpenW);
             return Math.Min(fits, Math.Max(0.75, Math.Min(1, h / 1050.0)));
         }
         /// <summary>Follow the real height of the page once it has been laid out.</summary>
@@ -62,7 +65,7 @@ namespace AZItqan
             {
                 if (e.NewSize.Height < 20) return;
                 // header 30 + tabs 40 + page margins 22
-                double h = Math.Max(200, Math.Min(OpenH, Math.Ceiling(92 + e.NewSize.Height)));
+                double h = Math.Max(200, Math.Min(Math.Min(OpenH, ScreenCap()), Math.Ceiling(92 + bannerH + e.NewSize.Height)));
                 if (Math.Abs(h - openBaseH) < 1) return;
                 openBaseH = h; openGrid.Height = h; openLayer.Height = h * openK;
                 Dispatcher.BeginInvoke(new Action(ResizeOpen), DispatcherPriority.Background);
@@ -118,6 +121,7 @@ namespace AZItqan
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);   // stays crisp when scaled
             BuildIdle();
             MouseEnter += (s, ev) => OnEnter(); MouseLeave += (s, ev) => OnLeave();
+            MouseLeftButtonUp += (s, ev) => { if (mode == Mode.Idle && !suppressed) GoOpen(); };   // a click opens at once
             SourceInitialized += (s, ev) => { Native.MakeToolWindow(this, false); };   // no WS_EX_NOACTIVATE: the text fields inside need keyboard focus
             Deactivated += (s, ev) => { if (mode == Mode.Open && !IsMouseOver && Dropdown.OpenCount == 0) GoIdle(); };
             Dropdown.AnyClosed += () => { if (mode == Mode.Open && !IsMouseOver) OnLeave(); };
@@ -235,16 +239,20 @@ namespace AZItqan
         void StyleBody(Mode m)
         {
             bool rich = m != Mode.Idle;
-            var to = new[] { Colors.Black, rich ? AZ.C(AZ.NavyHex) : Colors.Black, rich ? AZ.C(0x1B246A) : Colors.Black };
+            var to = Ink.IslandStops(rich);
             for (int i = 0; i < 3; i++)
                 body.GradientStops[i].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(to[i], TimeSpan.FromMilliseconds(220)));
+            if (!rich) { shape.Stroke = null; return; }
+            var glow = AZ.C(IslandTheme.Current.Glow, 0.8);
+            var edge = new LinearGradientBrush { StartPoint = new Point(0.5, 0.5), EndPoint = new Point(0.5, 1) };
+            edge.GradientStops.Add(new GradientStop(Color.FromArgb(0, glow.R, glow.G, glow.B), 0)); edge.GradientStops.Add(new GradientStop(glow, 1));
+            shape.Stroke = edge; shape.StrokeThickness = 1;
         }
         void HideLayer(Canvas l)
         {
             if (l.Visibility != Visibility.Visible) return;
             UI.Fade(l, 0, 110, () => { if (LayerFor(mode) != l) l.Visibility = Visibility.Collapsed; });
         }
-
         /// <summary>Move to a mode. Growing: window first, then spring. Shrinking: spring first, then the window.</summary>
         void Transition(Mode m)
         {
@@ -287,10 +295,11 @@ namespace AZItqan
         {
             if (IgnoreHover) return;
             if (leaveTimer != null) leaveTimer.Stop();
+            if (AppSettings.I.NotchOpen == "click" && mode == Mode.Idle) return;   // only a click opens it
             if (mode == Mode.Alert) { if (alertTimer != null) alertTimer.Stop(); return; }
             if (mode != Mode.Idle || suppressed) return;
-            if (hoverTimer == null) { hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) }; hoverTimer.Tick += (s, e) => { hoverTimer.Stop(); if (IsMouseOver && mode == Mode.Idle) GoOpen(); }; }
-            hoverTimer.Stop(); hoverTimer.Start();
+            if (hoverTimer == null) { hoverTimer = new DispatcherTimer(); hoverTimer.Tick += (s, e) => { hoverTimer.Stop(); if (IsMouseOver && mode == Mode.Idle) GoOpen(); }; }
+            hoverTimer.Stop(); hoverTimer.Interval = TimeSpan.FromMilliseconds(AppSettings.I.NotchOpen == "slow" ? 1000 : 500); hoverTimer.Start();
         }
         void OnLeave()
         {
@@ -298,7 +307,7 @@ namespace AZItqan
             if (hoverTimer != null) hoverTimer.Stop();
             if (mode == Mode.Alert) { if (current != null && !current.Sticky) RestartAlertTimer(4); return; }
             if (mode != Mode.Open) return;
-            if (leaveTimer == null) { leaveTimer = new DispatcherTimer(); leaveTimer.Tick += (s, e) => { leaveTimer.Stop(); if (!IsMouseOver && !PopupOpen && Dropdown.OpenCount == 0 && mode == Mode.Open) GoIdle(); }; }
+            if (leaveTimer == null) { leaveTimer = new DispatcherTimer(); leaveTimer.Tick += (s, e) => { leaveTimer.Stop(); if (!IsMouseOver && !PopupOpen && Dropdown.OpenCount == 0 && !Pages.KeepIslandOpen && mode == Mode.Open) GoIdle(); }; }
             leaveTimer.Stop(); leaveTimer.Interval = TimeSpan.FromMilliseconds(120); leaveTimer.Start();
         }
         bool PopupOpen { get { return Keyboard.FocusedElement is TextBox; } }
@@ -333,14 +342,14 @@ namespace AZItqan
         void BuildIdle()
         {
             // CompactNotch (Notch.swift): swoosh + name on one wing, progress ring + countdown on the other
-            idleName = UI.Semi("", 11); idleName.TextWrapping = TextWrapping.NoWrap;
-            idleTime = UI.Text("", 11, AZ.Muted, false, TextWrapping.NoWrap); idleTime.FontWeight = FontWeights.Medium;
+            idleName = UI.Semi("", 11, Brushes.White); idleName.TextWrapping = TextWrapping.NoWrap;
+            idleTime = UI.Text("", 11, AZ.MutedF, false, TextWrapping.NoWrap); idleTime.FontWeight = FontWeights.Medium;
             idleSwoosh = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,4.27 L12,0.4 L0,7.6 Z"), Width = 12, Height = 8, Fill = AZ.B(0x5968F3), Margin = new Thickness(0, 1, 4, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             right.Children.Add(idleSwoosh); right.Children.Add(idleName);
             var ring = new Grid { Width = 10, Height = 10, Margin = new Thickness(0, 1, 4, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
             ring.Children.Add(new Ellipse { Stroke = AZ.B(0xFFFFFF, 0.15), StrokeThickness = 1.8 });
-            idleArc = new System.Windows.Shapes.Path { Stroke = AZ.AccentGradient, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            idleArc = new System.Windows.Shapes.Path { Stroke = AZ.LimeF, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             ring.Children.Add(idleArc);
             var left = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             left.Children.Add(ring); left.Children.Add(idleTime);
@@ -372,9 +381,9 @@ namespace AZItqan
             bool soon = secs < Math.Max(1, AppSettings.I.PreAlertMinutes) * 60;
             bool owed = !string.IsNullOrEmpty(OwedText);
             idleName.Text = owed ? OwedText : p.Arabic(engine.IsFriday && p == Prayer.Dhuhr);
-            idleName.Foreground = owed ? AZ.Coral : soon ? AZ.Lime : Brushes.White;
-            idleTime.Text = owed ? "" : AR.Countdown(secs); idleTime.Foreground = soon ? AZ.Lime : AZ.Muted;
-            idleSwoosh.Fill = soon ? AZ.Lime : AZ.B(0x5968F3);
+            idleName.Foreground = owed ? AZ.Coral : soon ? AZ.LimeF : Brushes.White;
+            idleTime.Text = owed ? "" : AR.Countdown(secs); idleTime.Foreground = soon ? AZ.LimeF : AZ.MutedF;
+            idleSwoosh.Fill = soon ? AZ.LimeF : AZ.B(0x5968F3);
             idleArc.Data = Arc(engine.Progress, 10, 1.8);
             ((FrameworkElement)idleArc.Parent).Visibility = owed ? Visibility.Collapsed : Visibility.Visible;
             idleName.Measure(new Size(400, 40));
@@ -407,9 +416,10 @@ namespace AZItqan
             if (mode == Mode.Alert) { DismissAlert(); }
             if (mode == Mode.Idle) GoOpen();
             else if (mode == Mode.Open) { GoIdleNow(); GoOpen(); }
-            if (leaveTimer == null) { leaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) }; leaveTimer.Tick += (s, e) => { leaveTimer.Stop(); if (!IsMouseOver && !PopupOpen && Dropdown.OpenCount == 0 && mode == Mode.Open) GoIdle(); }; }
+            if (leaveTimer == null) { leaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) }; leaveTimer.Tick += (s, e) => { leaveTimer.Stop(); if (!IsMouseOver && !PopupOpen && Dropdown.OpenCount == 0 && !Pages.KeepIslandOpen && mode == Mode.Open) GoIdle(); }; }
             leaveTimer.Stop(); leaveTimer.Interval = TimeSpan.FromSeconds(25); leaveTimer.Start();
         }
+        public void OpenHadith(bool open) { hadithOpen = open; OpenAtTab(0); }
         public bool AlertIsEmpty { get { return current == null && queue.Count == 0; } }
         public bool IsBusy { get { return mode != Mode.Idle; } }
 
@@ -463,7 +473,7 @@ namespace AZItqan
             Grid.SetColumn(col, a.Peek ? 0 : 1); if (a.Peek) Grid.SetColumnSpan(col, 3);
             var title = UI.Text(a.TitleFn != null ? a.TitleFn() : a.Title, a.Peek ? 10.5 : 12.5, a.Tint, true);
             if (a.Title.Length > 0 || a.TitleFn != null) col.Children.Add(title);
-            var text = UI.Text(a.TextFn != null ? a.TextFn() : a.Text, a.Peek ? 12.5 : 13.5, Brushes.White);
+            var text = UI.Text(a.TextFn != null ? a.TextFn() : a.Text, a.Peek ? 12.5 : 13.5, Ink.Text);
             text.FontWeight = a.Peek ? FontWeights.SemiBold : FontWeights.Normal; text.Margin = new Thickness(0, 2, 0, 0);
             if (a.Peek) text.TextAlignment = TextAlignment.Center;
             col.Children.Add(text);
@@ -492,6 +502,12 @@ namespace AZItqan
             grid.Children.Add(col);
             if (a.TitleFn != null || a.TextFn != null)
                 tickers.Add(() => { if (a.TitleFn != null) title.Text = a.TitleFn(); if (a.TextFn != null) text.Text = a.TextFn(); });
+            // a passing dhikr is as wide as its words; a card with no buttons as wide as its text; one with buttons has a fixed width
+            col.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); double words = col.DesiredSize.Width; int nb = a.Actions.Count;
+            if (a.Peek) alertW = Math.Min(Math.Max(64 + 110, words + 130), 440);
+            else if (nb == 0) alertW = Math.Min(Math.Max(290, words + 48 + 36 + 14), 460);
+            else alertW = nb >= 2 ? 450 : 390;
+            grid.Width = alertW - 36;
             var pad = new Border { Child = grid, Padding = new Thickness(18, a.Peek ? 7 : 12, 18, a.Peek ? 8 : 14), Width = alertW };
             pad.Measure(new Size(alertW, 2000));
             alertH = Math.Max(a.Peek ? 42 : 66, Math.Ceiling(pad.DesiredSize.Height));
@@ -529,7 +545,7 @@ namespace AZItqan
             for (int i = 0; i < 2; i++)
             {
                 int idx = i;
-                var b = new Border { CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(9, 2, 9, 3), Cursor = Cursors.Hand, Child = UI.Text(segNames[i], 10.5, Brushes.White, true, TextWrapping.NoWrap) };
+                var b = new Border { CornerRadius = new CornerRadius(UI.R), Padding = new Thickness(9, 2, 9, 3), Cursor = Cursors.Hand, Child = UI.Text(segNames[i], 10.5, Ink.Text, true, TextWrapping.NoWrap) };
                 b.MouseLeftButtonUp += (s, e) => { section = idx; foreach (var sI in segItems) StyleSeg(sI, segItems.IndexOf(sI) == section); ShowSection(); };
                 segItems.Add(b); segRow.Children.Add(b);
             }
@@ -540,7 +556,7 @@ namespace AZItqan
             // tabs: a centred capsule of 64-wide tabs, the gear on the trailing side
             const double TabW = 64, StripW = 5 * TabW;
             var tabRow = new Grid { Margin = new Thickness(22, 8, 22, 0), Height = 28 };
-            var capsule = new Border { Width = StripW + 4, Height = 26, CornerRadius = new CornerRadius(UI.R), Background = AZ.B(0xFFFFFF, 0.06), HorizontalAlignment = HorizontalAlignment.Center };
+            var capsule = new Border { Width = StripW + 4, Height = 26, CornerRadius = new CornerRadius(UI.R), Background = Ink.Wash(0.06), HorizontalAlignment = HorizontalAlignment.Center };
             tabRow.Children.Add(capsule);
             tabHolder = new Canvas { Width = StripW, Height = 22, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             tabStrip = new Grid { Width = StripW, Height = 22, FlowDirection = Lang.Dir };
@@ -556,14 +572,19 @@ namespace AZItqan
                 Grid.SetColumn(c, i); tabStrip.Children.Add(c); tabCells.Add(c);
             }
             tabRow.Children.Add(tabHolder);
-            var gear = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = AZ.B(0xFFFFFF, 0.06), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right,
+            var gear = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Ink.Wash(0.06), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right,
                 Child = new TextBlock { Text = "⚙", FontFamily = AZ.Emoji, FontSize = 12, Foreground = AZ.Muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             gear.MouseLeftButtonUp += (s, e) => { if (actions.OpenSettings != null) actions.OpenSettings(); };
             tabRow.Children.Add(gear);
             Grid.SetRow(tabRow, 1); rootGrid.Children.Add(tabRow);
 
             pageArea = new Grid { Margin = new Thickness(18, 8, 18, 14), ClipToBounds = true };
-            Grid.SetRow(pageArea, 2); rootGrid.Children.Add(pageArea);
+            // the update banner sits under the tabs, above the page
+            var pageStack = new Grid(); pageStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); pageStack.RowDefinitions.Add(new RowDefinition());
+            var banner = Pages.UpdateBanner(); bannerH = 0;
+            if (banner != null && reader == null) { pageStack.Children.Add(banner); banner.Measure(new Size(OpenW - 36, double.PositiveInfinity)); bannerH = Math.Ceiling(banner.DesiredSize.Height) + 4; }
+            Grid.SetRow(pageArea, 1); pageStack.Children.Add(pageArea);
+            Grid.SetRow(pageStack, 2); rootGrid.Children.Add(pageStack);
             openLayer.Children.Add(rootGrid); openLayer.Width = OpenW * openK; openLayer.Height = openBaseH * openK; layerWopen = OpenW * openK;
             openLayer.Visibility = Visibility.Collapsed;
             if (section == 0) { tab = Math.Max(0, Math.Min(4, tab)); StyleTabs(); rootGrid.Loaded += (s, e) => PlacePill(false); ShowPage(0, false); }
@@ -585,15 +606,22 @@ namespace AZItqan
             var card = UI.Card(UI.VStack(
                 new TextBlock { Text = "🛠", FontFamily = AZ.Emoji, FontSize = 30, HorizontalAlignment = HorizontalAlignment.Center, Foreground = AZ.Gold },
                 Center(UI.Text(L.tr("قريبًا إن شاء الله"), 20, AZ.Gold, true), 8),
-                Center(UI.Text(L.tr("«إن الله يحب إذا عمل أحدكم عملًا أن يتقنه»"), 15, Brushes.White), 14),
+                Center(UI.Text(L.tr("«إن الله يحب إذا عمل أحدكم عملًا أن يتقنه»"), 15, Ink.Text), 14),
                 Center(UI.Text(L.tr("إتقان في الشغل… وإتقان في الصلاة"), 11.5, AZ.Muted), 8)), 18, new Thickness(24, 40, 24, 40));
             FitOpen(card);
             pageArea.Children.Add(card);
         }
         static UIElement Center(TextBlock t, double top) { t.TextAlignment = TextAlignment.Center; t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, top, 0, 0); return t; }
 
-        void StyleTabs() { for (int i = 0; i < tabCells.Count; i++) ((TextBlock)tabCells[i].Child).Foreground = i == tab ? AZ.Navy : AZ.Muted; }
-
+        static readonly int[] MacTab = { 0, 2, 3, 4, 1 };   // this island's tab order -> the Mac's tab ids
+        static Color SectionColor(int winTab, double a = 1) { return AZ.C(IslandTheme.Section(MacTab[winTab]), a); }
+        void StyleTabs()
+        {
+            for (int i = 0; i < tabCells.Count; i++)
+                ((TextBlock)tabCells[i].Child).Foreground = i == tab ? AZ.Navy : new SolidColorBrush(SectionColor(i, 0.78));
+            var c = SectionColor(tab);
+            tabPill.Background = new LinearGradientBrush(c, SectionColor(tab, 0.78), 90);
+        }
         double PillX(int idx)
         {
             // computed, not measured: the layer is still collapsed (unmeasured) when the panel is first built.
@@ -619,13 +647,12 @@ namespace AZItqan
         void ShowPage(int from, bool anim)
         {
             tickers.Clear();
-            var ctx = new PageCtx { OpenReader = OpenReader, OwedText = OwedText, Engine = engine, Actions = actions, Tickers = tickers, Rebuild = () => ShowPage(tab, false), Show = a => ShowAlert(a) };
+            var ctx = new PageCtx { HadithOpen = () => hadithOpen, SetHadithOpen = v => { hadithOpen = v; ShowPage(tab, false); }, OpenReader = OpenReader, OwedText = OwedText, Engine = engine, Actions = actions, Tickers = tickers, Rebuild = () => ShowPage(tab, false), Show = a => ShowAlert(a) };
             UIElement page;
             try { page = Pages.Build(tab, ctx); } catch (Exception ex) { AppLog.Write("page " + ex); page = UI.Text("…", 12); }
             // "Today" is laid out to fit without scrolling, like the Mac; the other pages scroll
             FrameworkElement sv;
-            if (tab == 0) sv = (FrameworkElement)page;
-            else { var scroll = UI.Scroll(page); scroll.Padding = new Thickness(0, 0, 4, 0); sv = scroll; }
+            { var scroll = UI.Scroll(page); scroll.Padding = new Thickness(0, 0, 4, 0); sv = scroll; }
             pageArea.Children.Clear(); pageArea.Children.Add(sv);
             FitOpen((FrameworkElement)page);
             if (anim)

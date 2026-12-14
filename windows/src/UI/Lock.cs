@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -66,9 +66,9 @@ namespace AZItqan
         {
             this.title = title; this.holdingTitle = holdingTitle; this.seconds = seconds; this.prominent = prominent; this.tint = tint ?? AZ.Lime; this.action = action;
             Width = prominent ? 360 : 200; Height = prominent ? 50 : 36; CornerRadius = new CornerRadius(UI.R); Clip = new RectangleGeometry(new Rect(0, 0, Width, Height), UI.R, UI.R); Cursor = Cursors.Hand; ClipToBounds = true; FlowDirection = FlowDirection.LeftToRight;
-            Background = prominent ? AZ.B(0xFFFFFF, 0.10) : UI.Tint(this.tint, 0.10); BorderBrush = prominent ? UI.Tint(AZ.Lime, 0.5) : UI.Tint(this.tint, 0.4); BorderThickness = new Thickness(0.9);
+            Background = prominent ? Ink.Wash(0.10) : UI.Tint(this.tint, 0.10); BorderBrush = prominent ? UI.Tint(AZ.Lime, 0.5) : UI.Tint(this.tint, 0.4); BorderThickness = new Thickness(0.9);
             fill.Background = prominent ? (Brush)AZ.AccentGradient : UI.Tint(this.tint, 0.35);
-            label = new TextBlock { Text = title, FontSize = prominent ? 15 : 12, FontWeight = prominent ? FontWeights.Bold : FontWeights.Medium, Foreground = prominent ? Brushes.White : this.tint,
+            label = new TextBlock { Text = title, FontSize = prominent ? 15 : 12, FontWeight = prominent ? FontWeights.Bold : FontWeights.Medium, Foreground = prominent ? Ink.Text : this.tint,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontFamily = AZ.Ui, FlowDirection = Lang.Dir };
             var g = new Grid(); g.Children.Add(fill); g.Children.Add(label); Child = g;
             MouseLeftButtonDown += (s, e) => Begin(); MouseLeftButtonUp += (s, e) => Cancel(); MouseLeave += (s, e) => Cancel();
@@ -83,13 +83,13 @@ namespace AZItqan
         {
             double p = Math.Min(1, (DateTime.UtcNow - start).TotalSeconds / seconds);
             fill.Width = ActualWidth * p;
-            if (prominent) label.Foreground = p > 0.5 ? AZ.Navy : Brushes.White;
+            if (prominent) label.Foreground = p > 0.5 ? AZ.Navy : Ink.Text;
             if (p >= 1 && !fired) { fired = true; timer.Stop(); ReleaseMouseCapture(); var a = action; if (a != null) a(); }
         }
         void Cancel()
         {
             if (timer != null) timer.Stop(); if (IsMouseCaptured) ReleaseMouseCapture();
-            fill.Width = 0; label.Text = title; label.Foreground = prominent ? Brushes.White : tint;
+            fill.Width = 0; label.Text = title; label.Foreground = prominent ? Ink.Text : tint;
         }
         public void SetTitle(string t) { if (!fired && fill.Width == 0) label.Text = t; }
     }
@@ -100,11 +100,11 @@ namespace AZItqan
         public double Progress { get { return p; } set { p = Math.Max(0, Math.Min(1, value)); InvalidateVisual(); } }
         double p; public Brush Stroke = AZ.Lime; public string Center = "";
         public string Caption = "";
-        public Ring() { Width = 116; Height = 116; FlowDirection = FlowDirection.LeftToRight; Stroke = new LinearGradientBrush(AZ.C(0x5968F3), AZ.C(AZ.LimeHex), 45); }
+        public Ring() { Width = 116; Height = 116; FlowDirection = FlowDirection.LeftToRight; Stroke = new LinearGradientBrush(AZ.C(0x5968F3), AZ.C(Ink.AccentHex), 45); }
         protected override void OnRender(DrawingContext dc)
         {
             var c = new Point(ActualWidth / 2, ActualHeight / 2); double r = Math.Min(ActualWidth, ActualHeight) / 2 - 5;
-            dc.DrawEllipse(null, new Pen(AZ.B(0xFFFFFF, 0.10), 5), c, r, r);
+            dc.DrawEllipse(null, new Pen(Ink.Wash(0.10), 5), c, r, r);
             if (p > 0.005)
             {
                 var g = new StreamGeometry();

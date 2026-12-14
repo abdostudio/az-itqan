@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -25,6 +25,9 @@ namespace AZItqan
             var s = Kv.Open("settings");
             Code = s.Str("language", "ar");
             Dialect = s.Str("dialect", "eg");
+            // test aid: AZ_LANG=en|sa|ar forces a language without touching the saved settings
+            var force = Environment.GetEnvironmentVariable("AZ_LANG");
+            if (force == "en") Code = "en"; else if (force == "sa") { Code = "ar"; Dialect = "sa"; } else if (force == "ar") { Code = "ar"; Dialect = "eg"; }
             if (En) { en = Load("strings.en.json"); Merge(en, Load("strings.win.en.json")); }
             else if (Saudi) { sa = Load("strings.sa.json"); Merge(sa, Load("strings.win.sa.json")); }
         }

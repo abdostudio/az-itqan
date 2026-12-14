@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -22,6 +22,12 @@ namespace AZItqan
         public void Start(string[] args)
         {
             s = AppSettings.I;
+            if (!s.LocationConfirmed && !s.CityAutoDone)
+            {
+                // first run: choose the city for them from the PC's time zone; they confirm it with one tap in Settings
+                s.CityAutoDone = true;
+                try { var guess = CityDetect.FromTimeZone(); if (guess != null) { s.CityId = guess.Id; s.MethodId = guess.Method; } } catch (Exception ex) { AppLog.Write("city auto: " + ex.Message); }
+            }
             if (!s.Onboarded) { s.StartWithWindows = true; }
             Autostart.Apply(s.StartWithWindows);
             engine = new PrayerEngine(s);
@@ -41,6 +47,7 @@ namespace AZItqan
             engine.Ticked += OnTick;
             engine.Start();
             UpdateChecker.I.Start();
+            if (args != null && args.Contains("--smoke")) Smoke();
 
             if (!s.LocationConfirmed || !s.TimeZoneMatches || !s.Onboarded)
             {
@@ -49,6 +56,42 @@ namespace AZItqan
             }
         }
 
+        // ------------------------------------------------------------------ --smoke: walk through the whole app once and log what happens
+        void Smoke()
+        {
+            var steps = new List<KeyValuePair<string, Action>>();
+            Action<string, Action> add = (n, a) => steps.Add(new KeyValuePair<string, Action>(n, a));
+            add("settings pages", () => { settingsW.ShowTab(0, 0); });
+            add("settings appearance", () => { settingsW.ShowTab(2, 0); });
+            add("settings reminders", () => { settingsW.ShowTab(3, 2); });
+            add("settings closed", () => settingsW.Hide());
+            add("journal", () => journalW.ShowIt()); add("journal closed", () => journalW.Hide());
+            add("guide", () => guideW.ShowIt()); add("guide closed", () => guideW.Hide());
+            add("ramadan", () => ramadanW.ShowIt()); add("ramadan closed", () => ramadanW.Hide());
+            for (int i = 0; i < 5; i++) { int tab = i; add("island tab " + tab, () => island.OpenAtTab(tab)); }
+            add("island hadith", () => island.OpenHadith(true)); add("island hadith back", () => island.OpenHadith(false));
+            add("island adhkar morning", () => island.OpenReader(MorningEvening.Kind.Morning)); add("island adhkar evening", () => island.OpenReader(MorningEvening.Kind.Evening));
+            add("alert", () => island.ShowAlert(new Alert { Kind = "info", Icon = "🔔", Title = "smoke", Text = "alert", Seconds = 3 }.Add("ok", () => { }, true)));
+            add("peek", () => island.ShowAlert(new Alert { Kind = "peek", Peek = true, Text = "smoke peek", Source = "test", Seconds = 3 }));
+            add("owed strip", () => { owed = new Owed { P = Prayer.Dhuhr, Adhan = DateTime.UtcNow, Ends = DateTime.UtcNow.AddHours(2), RelockAt = DateTime.UtcNow.AddHours(1) }; UpdateOwedUI(); });
+            add("owed alert", () => island.ShowAlert(OwedAlert()));
+            add("owed cleared", () => { owed = null; UpdateOwedUI(); });
+            add("test lock (real)", () => TestLock());
+            add("lock proof", () => lockc.OpenProofDirect());
+            add("lock finish (prayed) -> adhkar drop", () => lockc.Finish(LockEnd.Prayed));
+            add("drop running", () => { });
+            add("friday last hour alert", () => island.ShowAlert(new Alert { Kind = "info", Icon = "✨", Title = "smoke", Text = "last hour", Seconds = 3 }));
+            int n = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            timer.Tick += (a, b) =>
+            {
+                if (n >= steps.Count) { timer.Stop(); AppLog.Write("SMOKE DONE: " + steps.Count + " steps"); Application.Current.Shutdown(); return; }
+                var s = steps[n++];
+                try { AppLog.Write("smoke " + n + "/" + steps.Count + ": " + s.Key); s.Value(); }
+                catch (Exception ex) { AppLog.Write("SMOKE FAILED at " + s.Key + ": " + ex); }
+            };
+            timer.Start();
+        }
         public void Dispose() { try { if (tray != null) tray.Dispose(); AdhanPlayer.Stop(); } catch { } }
 
         void Restart(string why)
@@ -117,6 +160,8 @@ namespace AZItqan
             engine.OnUmrah += () => WhenUnlocked(() =>
                 island.ShowAlert(new Alert { Kind = "umrah", Icon = "🕋", Title = L.tr("حصّالة العمرة"), Text = L.trf("فاضلك %@ للعمرة… حطّيت حاجة في الحصّالة الأسبوع ده؟", AR.Money(Math.Max(0, Umrah.Cost - Umrah.Saved))), Seconds = 30 }
                     .Add(L.tr("افتح الحصّالة"), () => island.OpenAtTab(3), true).Add(L.tr("بعدين"), null, false, true)));
+            engine.OnLastHour += () => WhenUnlocked(() =>
+                island.ShowAlert(new Alert { Kind = "info", Icon = "✨", Tint = AZ.Gold, Title = L.tr("ساعة الإجابة قبل المغرب"), Text = L.tr("ادعي دلوقتي لنفسك ولأهلك… «فالتمسوها آخر ساعة بعد العصر»"), Seconds = 60 }));
             engine.OnAdhkar += k => WhenUnlocked(() =>
             {
                 if (MorningEvening.IsDone(k)) return;
@@ -314,13 +359,13 @@ namespace AZItqan
         Alert OwedAlert()
         {
             var o = owed;
-            return new Alert { Kind = "owed", Icon = "⏳", Tint = AZ.Coral, Title = L.trf("لسه ما صلّيتش %@", o.P.Arabic(engine.IsFriday && o.P == Prayer.Dhuhr)), Text = L.trf("الوقت لحد %@… قوم صلّي", AR.Time(o.Ends, engine.Tz, true)), Seconds = 12 }
-                .Add(L.tr("صلّيت"), ConfirmOwed, true).Add(L.tr("يلا… اقفل دلوقتي"), LockOwedNow);
+            return new Alert { Kind = "owed", Icon = "⏳", Tint = AZ.Coral, Title = L.trf("لسه ما صلّيتش %@", o.P.Arabic(engine.IsFriday && o.P == Prayer.Dhuhr)), Text = L.tr("قوم صلّي… ولا صلّيت خلاص؟"), Seconds = 12 }
+                .Add(L.tr("صلّيت ✓"), ConfirmOwed, true).Add(L.tr("يلا أصلّي"), LockOwedNow);
         }
         void UpdateOwedUI()
         {
             if (owed == null) { island.OwedText = null; if (owedTimer != null) owedTimer.Stop(); island.RefreshIdle(); return; }
-            island.OwedText = L.trf("لسه ما صلّيتش %@ — الوقت لحد %@", owed.P.Arabic(engine.IsFriday && owed.P == Prayer.Dhuhr), AR.Time(owed.Ends, engine.Tz));
+            island.OwedText = L.trf("لسه ما صلّيتش %@… قوم صلّي", owed.P.Arabic(engine.IsFriday && owed.P == Prayer.Dhuhr));
             island.RefreshIdle();
         }
         void CheckOwed()

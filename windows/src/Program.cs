@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -34,6 +34,8 @@ namespace AZItqan
                 try { mutex.WaitOne(4000); } catch (AbandonedMutexException) { } catch { }
             }
             Lang.Init();
+            var forcedTheme = Environment.GetEnvironmentVariable("AZ_THEME");   // test aid, like AZ_LANG
+            if (!string.IsNullOrEmpty(forcedTheme)) IslandTheme.Override = IslandTheme.Presets.FirstOrDefault(x => x.Id == forcedTheme);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (s, e) => { AppLog.Write("UI exception: " + e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => AppLog.Write("Fatal: " + e.ExceptionObject);

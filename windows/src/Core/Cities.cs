@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -34,9 +34,18 @@ namespace AZItqan
         public static City ById(string id) { return All.FirstOrDefault(c => c.Id == id); }
         public static IEnumerable<City> Search(string q)
         {
-            q = (q ?? "").Trim().ToLowerInvariant();
+            q = CityDetect.Normalize(q);
             if (q.Length == 0) return All;
-            return All.Where(c => c.Name.Contains(q) || c.NameEn.ToLowerInvariant().Contains(q) || c.Country.Contains(q) || c.CountryEn.ToLowerInvariant().Contains(q));
+            Func<City, int> rank = c =>
+            {
+                string n = CityDetect.Normalize(c.Name), ne = CityDetect.Normalize(c.NameEn);
+                if (n == q || ne == q) return 0;
+                if (n.StartsWith(q) || ne.StartsWith(q)) return 1;
+                if (n.Contains(q) || ne.Contains(q)) return 2;
+                if (CityDetect.Normalize(c.Country).Contains(q) || CityDetect.Normalize(c.CountryEn).Contains(q)) return 3;
+                return 9;
+            };
+            return All.Select(c => new { c, r = rank(c) }).Where(x => x.r < 9).OrderBy(x => x.r).Select(x => x.c);
         }
     }
 }
