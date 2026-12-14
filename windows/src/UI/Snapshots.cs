@@ -28,6 +28,25 @@ namespace AZItqan
             foreach (var q in new[] { "القاهره", "اسكندريه", "الاسكندرية", "mansoura", "jed", "الرياض", "london", "مصر" })
                 self.AppendLine("search '" + q + "': " + string.Join(", ", Cities.Search(q).Take(4).Select(c => c.NameEn)));
             double km; var near = CityDetect.Nearest(31.2, 29.9, out km); self.AppendLine("nearest to 31.2,29.9: " + near.NameEn + " " + Math.Round(km) + " km");
+            // the journal: save, read back, browse and clear an entry on a far-away date (nothing of yours is touched)
+            var jd = new DateTime(2000, 1, 1);
+            var je = new JournalEntry { Ayah = "test ayah", ReadNext = "test read", DuaSelf = "test dua", Surahs = new List<string> { "الإخلاص" } };
+            Journal.Save(je, jd);
+            var back = Journal.Entry(jd);
+            self.AppendLine("journal save/read: " + (back.Ayah == "test ayah" && back.ReadNext == "test read" && back.DuaSelf == "test dua" && back.Surahs.Count == 1 && !back.IsEmpty ? "OK" : "FAILED"));
+            Journal.Save(new JournalEntry(), jd);
+            self.AppendLine("journal clear: " + (Journal.Entry(jd).IsEmpty ? "OK" : "FAILED"));
+            self.AppendLine("journal week view builds: " + (JournalWeek.Build(() => { }) != null ? "OK" : "FAILED"));
+            // story export: render, save to Downloads (then remove it again) and read the PNG back
+            try
+            {
+                var st = StoryPool.Pick(StoryItem.Kind.Dhikr, engine); var simg = StoryCardView.Render(st);
+                var spath = StoryCardView.Save(simg, false, false);
+                self.AppendLine("story save: " + (spath != null && File.Exists(spath) && new FileInfo(spath).Length > 50000 ? "OK (" + new FileInfo(spath).Length / 1024 + " KB, " + simg.PixelWidth + "x" + simg.PixelHeight + ")" : "FAILED"));
+                if (spath != null && File.Exists(spath)) File.Delete(spath);
+                self.AppendLine("story pool: dhikr " + StoryPool.Items(StoryItem.Kind.Dhikr).Count + ", dua " + StoryPool.Items(StoryItem.Kind.Dua).Count + ", ayah " + StoryPool.Items(StoryItem.Kind.Ayah).Count + ", tafsir " + StoryPool.Items(StoryItem.Kind.Tafsir).Count + ", hadith " + StoryPool.Items(StoryItem.Kind.Hadith).Count);
+            }
+            catch (Exception ex) { self.AppendLine("story export FAILED: " + ex.Message); }
             File.WriteAllText(Path.Combine(folder, "selftest.txt"), self.ToString());
 
             var steps = new Queue<KeyValuePair<string, Action>>();
@@ -77,6 +96,15 @@ namespace AZItqan
                 add("8-" + id + "-win", () => { IslandTheme.Override = IslandTheme.Presets.First(p => p.Id == id); showOff(settings, () => settings.ShowTab(1)); });
             }
             add("9-reset", () => { IslandTheme.Override = null; island.OpenAtTab(0); });
+            // story cards: one of each kind, a feed post, and the share window
+            var storyWin = new StoryWindow(engine);
+            foreach (var kind in StoryPool.Kinds)
+            {
+                var kd = kind;
+                add("a-story-" + kd, () => { var it = StoryPool.Pick(kd, engine); it.Notch = StoryNotch.Text(StoryNotchLabel.Next, it, engine); var img = StoryCardView.Render(it); File.WriteAllBytes(Path.Combine(folder, "a-story-" + kd + ".png"), StoryCardView.Png(img)); });
+            }
+            add("a-story-post", () => { var it = StoryPool.Pick(StoryItem.Kind.Ayah, engine); it.Notch = StoryNotch.Text(StoryNotchLabel.Hijri, it, engine); var img = StoryCardView.Render(it, true); File.WriteAllBytes(Path.Combine(folder, "a-story-post.png"), StoryCardView.Png(img)); });
+            add("7-story-window", () => showOff(storyWin, () => storyWin.ShowStory(null)));
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2200) };
             string pending = null;
             Action next = () =>
@@ -89,6 +117,7 @@ namespace AZItqan
             {
                 try
                 {
+                    if (pending.StartsWith("a-story")) { next(); return; }
                     bool isLock = pending.Contains("lock"), isWin = pending.StartsWith("7-") || pending.EndsWith("-win");
                     Window target = isWin ? win : isLock ? (Window)shot : island;
                     Save(target, Path.Combine(folder, pending + ".png"), isLock ? 0.6 : isWin ? 1.0 : 1.5, isLock || isWin ? target.Background : AZ.B(0x8A8F98));

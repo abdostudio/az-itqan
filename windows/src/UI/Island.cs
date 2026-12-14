@@ -30,6 +30,7 @@ namespace AZItqan
     public class IslandActions
     {
         public Action OpenSettings, OpenJournal, OpenGuide, OpenRamadan, TestLock, OpenUpdates;
+        public Action<StoryItem> OpenStory;   // null = a card picked for the moment
         public Action<MorningEvening.Kind> OpenAdhkar;
         public Action<Alert> Show;
         public Action ConfirmOwed;
@@ -500,6 +501,16 @@ namespace AZItqan
                 Grid.SetColumn(row, 2); grid.Children.Add(row);
             }
             grid.Children.Add(col);
+            if (a.Peek)
+            {
+                var share = UI.Round(new Border { Padding = new Thickness(8, 4, 8, 5), Background = AZ.B(Ink.AccentHex, 0.14), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), ToolTip = L.tr("شارك ستوري") });
+                var shareText = UI.Text("⇪", 11, Ink.Accent, true, TextWrapping.NoWrap, AZ.Emoji);
+                share.Child = shareText;
+                share.MouseEnter += (s, e) => { shareText.Text = "⇪ " + L.tr("شارك"); share.Background = Ink.AccentGradient; shareText.Foreground = Ink.OnAccent; };
+                share.MouseLeave += (s, e) => { shareText.Text = "⇪"; share.Background = AZ.B(Ink.AccentHex, 0.14); shareText.Foreground = Ink.Accent; };
+                share.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (actions.OpenStory != null) actions.OpenStory(StoryPool.FromNotch(a.Text, a.Source, a.Tint == AZ.Green)); DismissAlert(); };
+                Grid.SetColumn(share, 2); grid.Children.Add(share);
+            }
             if (a.TitleFn != null || a.TextFn != null)
                 tickers.Add(() => { if (a.TitleFn != null) title.Text = a.TitleFn(); if (a.TextFn != null) text.Text = a.TextFn(); });
             // a passing dhikr is as wide as its words; a card with no buttons as wide as its text; one with buttons has a fixed width
@@ -576,6 +587,11 @@ namespace AZItqan
                 Child = new TextBlock { Text = "⚙", FontFamily = AZ.Emoji, FontSize = 12, Foreground = AZ.Muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             gear.MouseLeftButtonUp += (s, e) => { if (actions.OpenSettings != null) actions.OpenSettings(); };
             tabRow.Children.Add(gear);
+            var shareBtn = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = AZ.B(0xFFFFFF, 0.06), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = L.tr("شارك ستوري"),
+                Child = new TextBlock { Text = "⇪", FontFamily = AZ.Emoji, FontSize = 12, Foreground = AZ.Muted, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            shareBtn.Background = Ink.Wash(0.06);
+            shareBtn.MouseLeftButtonUp += (s, e) => { if (actions.OpenStory != null) actions.OpenStory(null); };
+            tabRow.Children.Add(shareBtn);
             Grid.SetRow(tabRow, 1); rootGrid.Children.Add(tabRow);
 
             pageArea = new Grid { Margin = new Thickness(18, 8, 18, 14), ClipToBounds = true };

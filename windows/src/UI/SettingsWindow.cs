@@ -239,7 +239,7 @@ namespace AZItqan
             return p;
         }
 
-        static FrameworkElement Segmented(string[] labels, int selected, Action<int> pick)
+        internal static FrameworkElement Segmented(string[] labels, int selected, Action<int> pick)
         {
             var grid = new UniformGrid { Rows = 1 }; var items = new List<Border>();
             Action<int> mark = n =>
@@ -517,7 +517,7 @@ namespace AZItqan
             p.Children.Add(UI.Text(L.tr("الموقع بيتحدد على جهازك بس، ومش بيتبعت لأي حد."), 10.5, AZ.Muted));
 
             // 3) search: type a few letters of the city or the country
-            p.Children.Add(W.Section(L.tr("ابحث عن مدينتك")));
+            p.Children.Add(W.Section(L.tr("اكتب اسم مدينتك")));
             TextBox search; var sf = UI.Field(out search, "", null);
             var hint = UI.Text(L.tr("اكتب اسم المدينة أو الدولة…"), 12.5, AZ.Muted); hint.IsHitTestVisible = false; hint.Margin = new Thickness(11, 7, 11, 0); hint.VerticalAlignment = VerticalAlignment.Center;
             var sbox = new Grid(); sbox.Children.Add(sf); sbox.Children.Add(hint); sbox.Margin = new Thickness(0, 0, 0, 6); p.Children.Add(sbox);
@@ -537,29 +537,6 @@ namespace AZItqan
                     results.Children.Add(it);
                 }
             };
-
-            // 4) or choose: country, then its cities
-            p.Children.Add(W.Section(L.tr("أو اختار من القايمة")));
-            var countries = Cities.All.GroupBy(c => c.CountryEn).Select(g => g.First()).OrderBy(c => c.CountryEn == city.CountryEn ? 0 : 1).ThenBy(c => c.CountryDisplay, StringComparer.CurrentCulture).ToList();
-            var chips = new WrapPanel();
-            Action<string> fill = countryEn =>
-            {
-                chips.Children.Clear();
-                foreach (var c in Cities.All.Where(x => x.CountryEn == countryEn))
-                {
-                    var cc = c; bool on = cc.Id == s.CityId;
-                    var chip = new Border { Padding = new Thickness(11, 5, 11, 6), Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(UI.R), Cursor = Cursors.Hand,
-                        Background = on ? (Brush)AZ.AccentGradient : AZ.Soft, Child = UI.Text(cc.Display, 12, on ? AZ.Navy : Brushes.White, on, TextWrapping.NoWrap) };
-                    chip.MouseLeftButtonUp += (x, y) => ApplyCity(cc);
-                    chips.Children.Add(chip);
-                }
-            };
-            var countryDd = new Dropdown(countries.Select(c => c.CountryDisplay).ToList(), 0, 220);
-            countryDd.Selected += i => fill(countries[i].CountryEn);
-            p.Children.Add(W.Row(L.tr("الدولة"), countryDd));
-            fill(countries[0].CountryEn);
-            var sv = UI.Scroll(chips); sv.MaxHeight = 190; sv.Margin = new Thickness(0, 4, 0, 0);
-            p.Children.Add(sv);
 
             // 5) today's times for the chosen city
             var tg = new UniformGrid { Columns = 6, Margin = new Thickness(0, 8, 0, 0) };

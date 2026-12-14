@@ -55,9 +55,10 @@ namespace AZItqan
             stack.Children.Add(Pair(WirdCard(c), AdhkarCard(c)));
 
             bool wrote = Journal.WroteToday;
-            stack.Children.Add(RowCard("📓", AZ.GoldHex, L.tr("يومياتي"),
+            var journalCard = RowCard("📓", Ink.GoldHex, L.tr("يومياتي"),
                 wrote ? L.trf("كتبت النهارده ✓ · %@ من ٧ الأسبوع ده", AR.Num(Journal.DaysWrittenThisWeek)) : L.tr("آية لمستك… ودعوة"),
-                wrote, () => { if (c.Actions.OpenJournal != null) c.Actions.OpenJournal(); }));
+                wrote, () => { if (c.Actions.OpenJournal != null) c.Actions.OpenJournal(); });
+            stack.Children.Add(Pair(journalCard, ShareTodayCard(c)));
 
             // last row: the owed prayer or the fasting note on one side, suggest / share on the other
             var bottom = new Grid { Margin = new Thickness(0, 0, 0, 0) };

@@ -237,6 +237,24 @@ namespace AZItqan
             return host;
         }
 
+        // ---------- "share today's card" ----------
+        static FrameworkElement ShareTodayCard(PageCtx c)
+        {
+            var item = StoryPool.Today(); var tint = AZ.C(item.Tint);
+            // a small stand-in for the real card (the real one is drawn only when it is exported)
+            var mini = new Grid { Width = 30, Height = 53, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+            mini.Children.Add(new Border { CornerRadius = new CornerRadius(5), Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(AZ.C(0x01030B), 0), new GradientStop(AZ.C(0x041038), 0.5), new GradientStop(AZ.C(0x02050F), 1) }, 90), BorderBrush = Ink.Wash(0.25), BorderThickness = new Thickness(0.5) });
+            mini.Children.Add(new Border { Width = 12, Height = 4, CornerRadius = new CornerRadius(2), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) });
+            mini.Children.Add(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(230, 0x0E, 0x15, 0x34)), BorderBrush = new SolidColorBrush(Color.FromArgb(120, tint.R, tint.G, tint.B)), BorderThickness = new Thickness(0.6), VerticalAlignment = VerticalAlignment.Center });
+            var t1 = UI.Semi(L.tr("شارك ستوري"), 12); t1.TextWrapping = TextWrapping.NoWrap;
+            var t2 = UI.Text(item.Text.Replace("\n", " "), item.IsQuran ? 11 : 10, Ink.Muted, false, TextWrapping.NoWrap, item.IsQuran ? AZ.Quran : null); t2.TextTrimming = TextTrimming.CharacterEllipsis; t2.Margin = new Thickness(0, 2, 0, 0);
+            var texts = UI.VStack(t1, t2); texts.VerticalAlignment = VerticalAlignment.Center;
+            var go = UI.Round(new Border { Padding = new Thickness(12, 5, 12, 6), Background = Ink.AccentGradient, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Child = UI.Text("⇪", 12, Ink.OnAccent, true, TextWrapping.NoWrap, AZ.Emoji) });
+            var bg = new LinearGradientBrush(AZ.C(item.Tint, 0.10), Ink.WashC(0.03), 0); bg.Freeze();
+            var box = Box(ThreeColumns(mini, texts, go), bg, 54, () => { if (c.Actions.OpenStory != null) c.Actions.OpenStory(item); });
+            box.BorderBrush = AZ.B(item.Tint, 0.3); box.Padding = new Thickness(10, 6, 10, 6);
+            return box;
+        }
         // ---------- update banner (under the tabs) ----------
         public static FrameworkElement UpdateBanner()
         {

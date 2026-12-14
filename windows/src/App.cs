@@ -11,7 +11,7 @@ namespace AZItqan
     public sealed class AppController : IDisposable
     {
         AppSettings s; PrayerEngine engine; IslandWindow island; DropWindow drop; LockController lockc; TrayIcon tray;
-        SettingsWindow settingsW; JournalWindow journalW; GuideWindow guideW; RamadanWindow ramadanW;
+        StoryWindow storyW; SettingsWindow settingsW; JournalWindow journalW; GuideWindow guideW; RamadanWindow ramadanW;
         readonly IslandActions actions = new IslandActions();
         readonly Dictionary<Prayer, int> snoozesUsed = new Dictionary<Prayer, int>();
         Owed owed; DispatcherTimer owedTimer; int lastMinute = -1;
@@ -34,10 +34,11 @@ namespace AZItqan
 
             settingsW = new SettingsWindow(engine, TestLock, Restart);
             journalW = new JournalWindow(); guideW = new GuideWindow(); ramadanW = new RamadanWindow();
+            storyW = new StoryWindow(engine);
             lockc = new LockController(); lockc.Ended += LockEnded;
             drop = new DropWindow();
 
-            actions.OpenSettings = () => settingsW.ShowIt(); actions.OpenJournal = () => journalW.ShowIt(); actions.OpenGuide = () => guideW.ShowIt();
+            actions.OpenStory = it => storyW.ShowStory(it); actions.OpenSettings = () => settingsW.ShowIt(); actions.OpenJournal = () => journalW.ShowIt(); actions.OpenGuide = () => guideW.ShowIt();
             actions.OpenRamadan = () => ramadanW.ShowIt(); actions.OpenAdhkar = k => island.OpenReader(k);   // morning and evening both open inside the island actions.TestLock = TestLock;
             island = new IslandWindow(engine, actions); actions.Show = a => island.ShowAlert(a);
             island.Show();
@@ -69,6 +70,7 @@ namespace AZItqan
             add("guide", () => guideW.ShowIt()); add("guide closed", () => guideW.Hide());
             add("ramadan", () => ramadanW.ShowIt()); add("ramadan closed", () => ramadanW.Hide());
             for (int i = 0; i < 5; i++) { int tab = i; add("island tab " + tab, () => island.OpenAtTab(tab)); }
+            add("story window", () => storyW.ShowStory(null)); add("story window card", () => storyW.ShowStory(StoryPool.Pick(StoryItem.Kind.Ayah, engine))); add("story window closed", () => storyW.Hide());
             add("island hadith", () => island.OpenHadith(true)); add("island hadith back", () => island.OpenHadith(false));
             add("island adhkar morning", () => island.OpenReader(MorningEvening.Kind.Morning)); add("island adhkar evening", () => island.OpenReader(MorningEvening.Kind.Evening));
             add("alert", () => island.ShowAlert(new Alert { Kind = "info", Icon = "🔔", Title = "smoke", Text = "alert", Seconds = 3 }.Add("ok", () => { }, true)));

@@ -1,4 +1,4 @@
-{
+﻿{
  "%@ بعد": "%@ in",
  "%@ ثانية": "%@ sec",
  "%@/٧ أيام الأسبوع ده": "%@/7 days this week",
@@ -78,5 +78,6 @@
  "فعّل «خدمة الموقع» من إعدادات ويندوز ← الخصوصية، أو اختار مدينتك من تحت.": "Turn on Location in Windows Settings \u003e Privacy, or choose your city below.",
  "حدّد مكاني تلقائيًا": "Find my location",
  "اكتب اسم المدينة أو الدولة…": "Type a city or country…",
- "ابحث عن مدينتك": "Search for your city"
+ "ابحث عن مدينتك": "Search for your city",
+ "اكتب اسم مدينتك": "Type your city name"
 }

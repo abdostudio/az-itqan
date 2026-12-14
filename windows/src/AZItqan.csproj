@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
@@ -33,6 +33,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\content.json" LogicalName="content.json" />
     <EmbeddedResource Include="Resources\hadith.json" LogicalName="hadith.json" />
+    <EmbeddedResource Include="Resources\quran-cards.json" LogicalName="quran-cards.json" />
     <EmbeddedResource Include="Resources\cities.json" LogicalName="cities.json" />
     <EmbeddedResource Include="Resources\strings.en.json" LogicalName="strings.en.json" WithCulture="false" />
     <EmbeddedResource Include="Resources\strings.sa.json" LogicalName="strings.sa.json" WithCulture="false" />
